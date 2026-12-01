@@ -129,6 +129,10 @@ func main() {
 		switch request.Method {
 		case "connect":
 			err = controller.Connect(request.Serial, request.Remember)
+		case "usePhoneInternet":
+			err = controller.UsePhoneInternet(request.Serial)
+		case "usePCInternet":
+			err = controller.UsePCInternet()
 		case "disconnect":
 			controller.Disconnect()
 		case "forget":
