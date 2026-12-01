@@ -23,6 +23,11 @@ type fakeADB struct {
 	phone          identity.Identity
 	calls, cleaned int
 	client         *tls.Conn
+	usbState       string
+	usbChanges     int
+	usbChanged     chan struct{}
+	applyUSB       <-chan struct{}
+	lastCleaned    int
 }
 
 func (f *fakeADB) List(context.Context) ([]adb.Device, error) {
@@ -31,6 +36,36 @@ func (f *fakeADB) List(context.Context) ([]adb.Device, error) {
 	return append([]adb.Device{}, f.devices...), nil
 }
 func (f *fakeADB) Stop(string) {}
+func (f *fakeADB) USBState(context.Context, string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.usbState, nil
+}
+func (f *fakeADB) SetUSBFunction(ctx context.Context, serial, function string) error {
+	f.mu.Lock()
+	f.usbChanges++
+	f.lastCleaned = f.cleaned
+	signal, apply := f.usbChanged, f.applyUSB
+	f.mu.Unlock()
+	if signal != nil {
+		close(signal)
+	}
+	if apply != nil {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-apply:
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.usbState = "adb"
+	if function != "" {
+		f.usbState = function + ",adb"
+	}
+	return errors.New("synthetic transport disconnected during USB switch")
+}
+func (f *fakeADB) TetherInternet(context.Context, string) (bool, bool) { return true, false }
 func (f *fakeADB) Prepare(ctx context.Context, d adb.Device, p adb.Provision, automatic bool) (func(), error) {
 	f.mu.Lock()
 	f.calls++
@@ -254,4 +289,95 @@ func TestStartMinimizedPersistsAcrossManagerRestart(t *testing.T) {
 	if legacy.Settings.StartMinimized {
 		t.Fatal("legacy config should show the window by default")
 	}
+}
+
+func TestPhoneSharingWaitsForTunnelCleanupAndBlocksReconnect(t *testing.T) {
+	m, f, ctx := fixture(t, true)
+	m.poll(ctx)
+	waitFor(t, func() bool { return m.Snapshot().State == "connected" })
+	started := make(chan struct{})
+	apply := make(chan struct{})
+	f.mu.Lock()
+	f.usbState = "mtp,adb"
+	f.usbChanged = started
+	f.applyUSB = apply
+	f.mu.Unlock()
+	if err := m.UsePhoneInternet("synthetic-phone"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(4 * time.Second):
+		t.Fatal("USB switch did not start")
+	}
+	f.mu.Lock()
+	cleaned := f.lastCleaned
+	f.usbChanged = nil
+	f.mu.Unlock()
+	if cleaned != 1 {
+		t.Fatal("USB switch started before the reverse mapping was cleaned up")
+	}
+	f.set()
+	m.poll(ctx)
+	f.set(adb.Device{Serial: "synthetic-phone", State: "device", Transport: "2"})
+	m.poll(ctx)
+	if f.count() != 1 {
+		t.Fatal("USB re-enumeration restarted the reverse tunnel during the switch")
+	}
+	close(apply)
+	waitFor(t, func() bool { s := m.Snapshot(); return s.PhoneSharing && !s.PhoneSwitching })
+	m.poll(ctx)
+	if f.count() != 1 || m.Connect("synthetic-phone", true) == nil {
+		t.Fatal("reverse tunneling resumed while the phone was sharing")
+	}
+	settings := m.Snapshot().Settings
+	settings.AutoConnect = false
+	if err := m.SetSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.UsePCInternet(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { s := m.Snapshot(); return !s.PhoneSharing && !s.PhoneSwitching })
+	m.poll(ctx)
+	waitFor(t, func() bool { return m.Snapshot().State == "connected" && f.count() == 2 })
+	state, _ := f.USBState(ctx, "synthetic-phone")
+	if state != "mtp,adb" {
+		t.Fatalf("original USB function was not restored: %s", state)
+	}
+}
+
+func TestRestoredSharingMarkerReconcilesAfterPhoneReturns(t *testing.T) {
+	m, f, ctx := fixture(t, true)
+	saved, err := json.Marshal(Config{
+		Settings: m.config.Settings,
+		Trusted:  m.config.Trusted,
+		PhoneSharing: &phoneSharing{
+			Serial: "synthetic-phone",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config Config
+	if err := json.Unmarshal(saved, &config); err != nil {
+		t.Fatal(err)
+	}
+	restarted := New(f, m.host, config, m.save)
+	restarted.ctx = ctx
+	f.mu.Lock()
+	f.usbState = "rndis,adb"
+	f.mu.Unlock()
+	restarted.poll(ctx)
+	if !restarted.Snapshot().PhoneSharing || f.count() != 0 {
+		t.Fatal("a restart bypassed the phone sharing marker")
+	}
+	f.set()
+	restarted.poll(ctx)
+	f.mu.Lock()
+	f.usbState = "adb"
+	f.mu.Unlock()
+	f.set(adb.Device{Serial: "synthetic-phone", State: "device", Transport: "2"})
+	restarted.poll(ctx)
+	waitFor(t, func() bool { return restarted.Snapshot().State == "connected" })
 }

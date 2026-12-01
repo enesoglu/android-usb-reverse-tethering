@@ -101,14 +101,23 @@ public partial class App : System.Windows.Application
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Open USB Relay", null, (s, a) => view.ShowWindow());
         menu.Items.Add("Preferences", null, (s, a) => { view.ShowWindow(); view.Page("Settings"); });
-        menu.Items.Add("Disconnect", null, async (s, a) => await view.DisconnectAsync());
+        var disconnectItem = menu.Items.Add("Disconnect", null, async (s, a) => await view.DisconnectAsync());
+        disconnectItem.Enabled = false;
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Exit", null, async (s, a) => await ExitAsync());
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += (s, a) => view.ShowWindow();
         view.Closing += (s, a) => { if (!exiting && view.CurrentSettings.CloseToTray) { a.Cancel = true; HideToTray(); } else if (!exiting) { a.Cancel = true; _ = ExitAsync(); } };
         view.StateChanged += (s, a) => { if (view.WindowState == WindowState.Minimized && view.CurrentSettings.MinimizeToTray) HideToTray(); };
-        view.SnapshotApplied += snapshot => { if (tray != null) { string label = "USB Relay · " + snapshot.State.Replace('_', ' '); tray.Text = label[..Math.Min(63, label.Length)]; } };
+        view.SnapshotApplied += snapshot =>
+        {
+            disconnectItem.Enabled = !snapshot.PhoneSharing && !snapshot.PhoneSwitching && snapshot.Serial != "";
+            if (tray != null)
+            {
+                string label = "USB Relay · " + snapshot.State.Replace('_', ' ');
+                tray.Text = label[..Math.Min(63, label.Length)];
+            }
+        };
     }
     private void HideToTray()
     {

@@ -21,7 +21,7 @@ USB Relay is a free, open-source **reverse tethering** app: use your computer's 
 1. Open [Releases](https://github.com/enesoglu/android-usb-reverse-tethering/releases) and download the **Windows x64 Setup.exe**. Use the portable ZIP if you prefer not to install.
 2. Run setup, then open **USB Relay**. The Windows runtime is included; you do not need Android Studio, Java, Python, Go, or a separate .NET installation.
 3. Follow **Setup help** to obtain Google platform tools or select an existing `adb.exe`.
-4. On the phone, enable **Developer options → USB debugging**, connect the cable, unlock it, and approve your computer.
+4. On the phone, enable **Developer options → USB debugging**, connect the cable, unlock it, and approve your computer. See [how to use USB debugging safely](#usb-debugging-safety).
 5. Select the phone on Windows and click **Trust & connect**. The Windows app installs the Android companion automatically.
 6. On Android, tap **Connect securely** and approve the system VPN prompt the first time.
 
@@ -44,11 +44,15 @@ USB Relay is a free, open-source **reverse tethering** app: use your computer's 
 | Term | Direction | Supported here? |
 | --- | --- | --- |
 | USB reverse tethering / internet over USB | Computer internet → Android phone | Yes |
-| Ordinary USB tethering / mobile-data sharing | Phone mobile data → computer | No; use Android's built-in USB tethering |
+| Ordinary USB tethering / mobile-data sharing | Phone internet → computer | **Use phone internet** on compatible, paired phones |
 | Wi-Fi or mobile hotspot | Phone internet → nearby Wi-Fi devices | No; this app is a cable-based hotspot alternative for the opposite direction |
 | USB file transfer / MTP | Files between devices | No; this project shares an internet connection |
 
-Do **not** enable Android's USB tethering switch for this app. Your computer must already have a working internet connection. Ethernet is useful but not mandatory.
+For automatic PC → Android reverse tethering, leave Android's **USB tethering** switch off and connect the PC to the internet over Ethernet or Wi-Fi.
+
+With a paired phone connected, click **Use phone internet** in USB Relay to start Android USB tethering. Click **Use PC internet** to close tethering and reconnect the phone to the PC's internet over the same cable. USB Relay requires USB debugging to switch both ways. Compatibility depends on the phone, carrier, and Windows USB driver. Check that the phone has working mobile data or Wi-Fi before switching. If Windows still prefers a different connection, disconnect that connection in Windows to use the phone.
+
+You can also start tethering directly from Android's hotspot settings with USB debugging off. [Android's USB tethering instructions](https://support.google.com/android/answer/9059108).
 
 ## Frequently asked questions
 
@@ -66,7 +70,7 @@ USB Relay is a free GPLv3 Windows reverse-tethering alternative with its own Go/
 
 ### Can it replace my mobile hotspot or share phone data with a PC?
 
-It shares **PC internet to Android**. For the other direction, use Android's built-in USB tethering or hotspot. USB Relay does not share files, unlock mobile-data plans, or combine phone and PC bandwidth.
+USB Relay shares **PC internet to Android** by default. **Use phone internet** switches supported phones to Android USB tethering so the PC can use the phone's connection.
 
 ### Will my gigabit connection reach gigabit speeds on Android?
 
@@ -112,6 +116,14 @@ The app installs no network adapter, changes no Windows routing or Internet Conn
 The USB tunnel uses TLS 1.3, pinned public keys, and a fresh session nonce. Windows protects identity and pairing files with current-user DPAPI; Android keeps its client key in Keystore. PC-local and private-network destinations are blocked by default. The app has no telemetry, accounts, cloud relay, or advertising.
 
 This is **not an anonymity VPN**: phone traffic leaves through the computer's internet connection. Android may fall back to Wi-Fi or mobile data after disconnection unless you configure and verify its **Always-on VPN / Block connections without VPN** policy. No independent audit or certification is claimed. See the [threat model](docs/security.md), [privacy notes](PRIVACY.md), and [security reporting policy](SECURITY.md).
+
+### USB debugging safety
+
+> **Turn off USB debugging when you finish using USB Relay.** The current reverse tethering session and automatic reconnect both need it. Only approve the Android debugging prompt on a computer you trust. For one-time use, leave **Always allow from this computer** unchecked. If you no longer trust a previously approved computer, use **Revoke USB debugging authorizations** in Android Developer options.
+
+Android authorizes the computer's ADB key. The shared ADB server can accept commands from other local processes, which may use the authorized connection to run shell commands or install apps. USB Relay's TLS protects the tunnel between the phone and PC. Any traffic that lacks its own end-to-end encryption can still be read on the PC.
+
+To keep ADB off the LAN, leave **Wireless debugging** and legacy ADB-over-TCP disabled, and keep the Windows ADB server on loopback. A compromised authorized PC can still use the USB connection. [Android ADB guide](https://developer.android.com/tools/adb) · [ADB server defaults](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/docs/user/adb.1.md) · [ADB over Wi-Fi](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/docs/dev/adb_wifi.md).
 
 Google platform tools are **not mirrored in this repository or bundled in releases**. The setup assistant downloads the pinned archive directly from Google only after explicit SDK-terms consent. You can use an existing trusted `adb.exe` instead. [Distribution notes](docs/distribution-research.md).
 

@@ -36,6 +36,14 @@ public sealed class Trusted
 }
 public sealed class Snapshot
 {
+    public bool PhoneSharing
+    {
+        get; set;
+    }
+    public bool PhoneSwitching
+    {
+        get; set;
+    }
     public string State { get; set; } = "starting"; public string Message { get; set; } = "Starting the private connection manager"; public List<Device> Devices { get; set; } = new(); public List<Trusted> Trusted { get; set; } = new(); public Settings Settings { get; set; } = new(); public string Serial { get; set; } = ""; public string HostPin { get; set; } = ""; public double DownloadMbps
     {
         get; set;

@@ -8,7 +8,7 @@ Windows stores its identity, trusted-phone metadata and preferences under the ap
 
 ## Network access
 
-The app opens the network connections requested by the phone. DNS uses the configured resolver through the computer. The optional setup download contacts Google's official download host only after SDK-terms consent. Opening documentation, source or issue links contacts the selected website through the user's browser. The application does not automatically upload diagnostic reports or check a remote user database.
+The app opens the network connections requested by the phone. DNS uses the configured resolver through the computer. The optional setup download contacts Google's official download host only after SDK-terms consent. Opening documentation, source or issue links contacts the selected website through the user's browser. When you select **Use phone internet**, the app makes a bounded HTTPS connectivity check to Google through the phone's USB network interface. The request carries no app or device identifiers. The application does not automatically upload diagnostic reports or check a remote user database.
 
 ## Removing data
 

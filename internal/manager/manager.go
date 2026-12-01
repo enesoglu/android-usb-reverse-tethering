@@ -25,6 +25,9 @@ type Backend interface {
 	List(context.Context) ([]adb.Device, error)
 	Prepare(context.Context, adb.Device, adb.Provision, bool) (func(), error)
 	Stop(string)
+	USBState(context.Context, string) (string, error)
+	SetUSBFunction(context.Context, string, string) error
+	TetherInternet(context.Context, string) (online, otherRoute bool)
 }
 type Settings struct {
 	ADBPath          string `json:"adbPath"`
@@ -43,8 +46,9 @@ type Trusted struct {
 	PairedAt time.Time `json:"pairedAt"`
 }
 type Config struct {
-	Settings Settings  `json:"settings"`
-	Trusted  []Trusted `json:"trusted"`
+	Settings     Settings      `json:"settings"`
+	Trusted      []Trusted     `json:"trusted"`
+	PhoneSharing *phoneSharing `json:"phoneSharing,omitempty"`
 }
 
 func DefaultConfig() Config {
@@ -74,10 +78,13 @@ type Snapshot struct {
 	QueueRejections  uint64    `json:"queueRejections"`
 	ActiveFlows      int64     `json:"activeFlows"`
 	UptimeSeconds    int64     `json:"uptimeSeconds"`
+	PhoneSharing     bool      `json:"phoneSharing"`
+	PhoneSwitching   bool      `json:"phoneSwitching"`
 }
 type session struct {
 	device           adb.Device
 	cancel           context.CancelFunc
+	done             chan struct{}
 	metrics          relay.Metrics
 	started          time.Time
 	connected        bool
@@ -102,6 +109,8 @@ type Manager struct {
 	bootID          string
 	closed          bool
 	diagnosticPorts map[uint16]bool
+	phoneSwitching  bool
+	resumeSerial    string
 }
 
 func New(backend Backend, host identity.Identity, config Config, save func(Config) error) *Manager {
@@ -109,7 +118,12 @@ func New(backend Backend, host identity.Identity, config Config, save func(Confi
 	if _, err := rand.Read(boot); err != nil {
 		panic("secure random source unavailable")
 	}
-	return &Manager{bootID: hex.EncodeToString(boot), backend: backend, host: host, config: config, save: save, state: "disconnected", message: "Connect a phone over USB to begin", suppressed: map[string]bool{}, attempts: map[string]int{}, retry: map[string]time.Time{}}
+	manager := &Manager{bootID: hex.EncodeToString(boot), backend: backend, host: host, config: config, save: save, state: "disconnected", message: "Connect a phone over USB to begin", suppressed: map[string]bool{}, attempts: map[string]int{}, retry: map[string]time.Time{}}
+	if config.PhoneSharing != nil {
+		manager.state = "phone_sharing"
+		manager.message = checkingPhoneShare
+	}
+	return manager
 }
 func (m *Manager) Run(ctx context.Context) {
 	m.mu.Lock()
@@ -138,7 +152,7 @@ func (m *Manager) poll(ctx context.Context) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err != nil {
-		if m.active == nil {
+		if m.active == nil && !m.phoneSwitching && m.config.PhoneSharing == nil {
 			m.state = "adb_unavailable"
 			m.message = err.Error()
 		}
@@ -171,6 +185,9 @@ func (m *Manager) poll(ctx context.Context) {
 			delete(m.attempts, id)
 		}
 	}
+	if m.phoneSharingBlocksReverse(ctx, ready) {
+		return
+	}
 	if m.active != nil {
 		if !ready[m.active.device.Serial] {
 			m.active.cancel()
@@ -179,12 +196,17 @@ func (m *Manager) poll(ctx context.Context) {
 		}
 		return
 	}
-	if m.config.Settings.AutoConnect {
-		for _, d := range devices {
-			if d.State == "device" && !m.suppressed[d.Serial] && m.trust(d.Serial).Pin != "" && !time.Now().Before(m.retry[d.Serial]) {
-				m.start(d, true, true)
-				return
-			}
+	if m.resumeSerial != "" && !present[m.resumeSerial] {
+		m.resumeSerial = ""
+	}
+	for _, d := range devices {
+		if m.resumeSerial != "" && d.Serial != m.resumeSerial {
+			continue
+		}
+		if (m.config.Settings.AutoConnect || m.resumeSerial == d.Serial) && d.State == "device" && !m.suppressed[d.Serial] && m.trust(d.Serial).Pin != "" && !time.Now().Before(m.retry[d.Serial]) {
+			m.resumeSerial = ""
+			m.start(d, true, true)
+			return
 		}
 	}
 	if m.state == "adb_unavailable" || m.state == "reconnecting" {
@@ -206,6 +228,9 @@ func (m *Manager) Connect(serial string, remember bool) error {
 	if m.ctx == nil || m.closed || m.ctx.Err() != nil {
 		return errors.New("device manager is starting")
 	}
+	if m.phoneSwitching || m.config.PhoneSharing != nil {
+		return errors.New("choose Use PC internet to exit phone sharing mode")
+	}
 	if m.active != nil {
 		return errors.New("disconnect the active phone first")
 	}
@@ -215,6 +240,7 @@ func (m *Manager) Connect(serial string, remember bool) error {
 				return errors.New("approve USB debugging on the phone first")
 			}
 			delete(m.suppressed, serial)
+			m.resumeSerial = ""
 			m.start(d, remember, false)
 			return nil
 		}
@@ -223,7 +249,7 @@ func (m *Manager) Connect(serial string, remember bool) error {
 }
 func (m *Manager) start(device adb.Device, remember, automatic bool) {
 	ctx, cancel := context.WithCancel(m.ctx)
-	s := &session{device: device, cancel: cancel, lastSample: time.Now()}
+	s := &session{device: device, cancel: cancel, done: make(chan struct{}), lastSample: time.Now()}
 	m.active = s
 	m.state = "connecting"
 	m.message = "Preparing the encrypted USB connection"
@@ -232,6 +258,7 @@ func (m *Manager) start(device adb.Device, remember, automatic bool) {
 	m.shutdown.Add(1)
 	go func() {
 		defer m.shutdown.Done()
+		defer close(s.done)
 		err := m.runSession(ctx, s, expected, remember, automatic, settings)
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -239,6 +266,9 @@ func (m *Manager) start(device adb.Device, remember, automatic bool) {
 			return
 		}
 		m.active = nil
+		if m.config.PhoneSharing != nil {
+			return
+		}
 		if errors.Is(err, relay.ErrPeerDisconnected) {
 			m.suppressed[device.Serial] = true
 			m.state = "disconnected"
@@ -294,7 +324,7 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 	defer cleanup()
 	defer m.backend.Stop(s.device.Serial)
 	m.mu.Lock()
-	if m.active == s {
+	if m.active == s && ctx.Err() == nil {
 		m.state = "waiting_for_phone"
 		m.message = "Approve the VPN on your phone if prompted"
 	}
@@ -349,6 +379,10 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 func (m *Manager) Disconnect() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.phoneSwitching || m.config.PhoneSharing != nil {
+		return
+	}
+	m.resumeSerial = ""
 	if m.active != nil {
 		m.suppressed[m.active.device.Serial] = true
 		m.active.cancel()
@@ -359,6 +393,12 @@ func (m *Manager) Disconnect() {
 func (m *Manager) Forget(serial string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.phoneSwitching || (m.config.PhoneSharing != nil && m.config.PhoneSharing.Serial == serial) {
+		return errors.New("exit phone sharing mode before forgetting the phone")
+	}
+	if m.resumeSerial == serial {
+		m.resumeSerial = ""
+	}
 	next := m.config
 	next.Trusted = nil
 	for _, t := range m.config.Trusted {
@@ -403,7 +443,7 @@ func (m *Manager) SetSettings(settings Settings) error {
 func (m *Manager) Snapshot() Snapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := Snapshot{State: m.state, Message: m.message, Settings: m.config.Settings, Trusted: append([]Trusted{}, m.config.Trusted...), HostPin: m.host.Pin, Devices: []Device{}}
+	out := Snapshot{State: m.state, Message: m.message, Settings: m.config.Settings, Trusted: append([]Trusted{}, m.config.Trusted...), HostPin: m.host.Pin, Devices: []Device{}, PhoneSharing: m.config.PhoneSharing != nil, PhoneSwitching: m.phoneSwitching}
 	for _, d := range m.devices {
 		t := m.trust(d.Serial)
 		out.Devices = append(out.Devices, Device{Device: d, Trusted: t.Pin != "", Pin: t.Pin})
