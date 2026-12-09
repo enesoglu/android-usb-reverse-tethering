@@ -74,6 +74,10 @@ Android normally permits one VPN per profile. USB Relay replaces another active 
 
 The Windows app should now show **Connected**. Open a browser on the phone and test a normal HTTPS page. Its internet connection is now going through the computer.
 
+### Switch internet direction
+
+With a compatible paired phone selected, choose **Use phone internet** to give Windows access to the phone's connection over USB. USB Relay remembers this choice for that phone and restores sharing when it returns. Another phone can connect normally while the first phone is unplugged. Choose **Use PC internet** on the selected phone to switch its direction back.
+
 ## 8. Configure everyday convenience
 
 Open **Preferences** in the Windows app:

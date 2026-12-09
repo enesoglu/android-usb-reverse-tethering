@@ -60,7 +60,7 @@ Get the package and its checksum file from [GitHub Releases](https://github.com/
 
 For automatic PC → Android reverse tethering, leave Android's **USB tethering** switch off and connect the PC to the internet over Ethernet or Wi-Fi.
 
-With a paired phone connected, click **Use phone internet** in USB Relay to start Android USB tethering. Click **Use PC internet** to close tethering and reconnect the phone to the PC's internet over the same cable. USB Relay requires USB debugging to switch both ways. Compatibility depends on the phone, carrier, and Windows USB driver. Check that the phone has working mobile data or Wi-Fi before switching. If Windows still prefers a different connection, disconnect that connection in Windows to use the phone.
+With a paired phone connected, click **Use phone internet** in USB Relay to start Android USB tethering. Click **Use PC internet** to close tethering and reconnect the selected phone to the PC's internet over the same cable. USB Relay remembers the sharing mode for each phone. A different phone can connect immediately while the previous phone is unplugged. USB Relay requires USB debugging to switch both ways. Compatibility depends on the phone, carrier, and Windows USB driver. Check that the phone has working mobile data or Wi-Fi before switching. If Windows still prefers a different connection, disconnect that connection in Windows to use the phone.
 
 You can also start tethering directly from Android's hotspot settings with USB debugging off. [Android's USB tethering instructions](https://support.google.com/android/answer/9059108).
 

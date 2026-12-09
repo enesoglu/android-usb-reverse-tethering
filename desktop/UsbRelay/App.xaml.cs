@@ -118,7 +118,7 @@ public partial class App : System.Windows.Application
         view.StateChanged += (s, a) => { if (view.WindowState == WindowState.Minimized && view.CurrentSettings.MinimizeToTray) HideToTray(); };
         view.SnapshotApplied += snapshot =>
         {
-            disconnectItem.Enabled = !snapshot.PhoneSharing && !snapshot.PhoneSwitching && snapshot.Serial != "";
+            disconnectItem.Enabled = !snapshot.PhoneSwitching && snapshot.Serial != "";
             if (tray != null)
             {
                 string label = "USB Relay · " + snapshot.State.Replace('_', ' ');
@@ -216,6 +216,12 @@ public partial class App : System.Windows.Application
             result["explicit_background_without_window"] = !view.IsVisible && tray.Visible;
             PresentStartup(new Settings(), false);
             result["normal_start_shows_window"] = view.IsVisible;
+            var sharingPhone = new Device { Serial = "sharing-phone", State = "device", Trusted = true, PhoneSharingMessage = "USB tethering is on" };
+            var otherPhone = new Device { Serial = "other-phone", State = "device" };
+            view.Apply(new Snapshot { Devices = new() { sharingPhone, otherPhone } });
+            result["sharing_phone_uses_its_own_mode"] = !view.ConnectButton.IsEnabled && Equals(view.SharingButton.Content, "Use PC internet");
+            view.DeviceSelector.SelectedItem = otherPhone;
+            result["other_phone_can_connect"] = view.ConnectButton.IsEnabled && Equals(view.SharingButton.Content, "Use phone internet");
             for (int i = 0; i < 30; i++)
                 view.Apply(new Snapshot { State = "connected", Message = "Your phone is using this computer's Internet", Serial = "synthetic-device", HostPin = new string('a', 64), Devices = new() { new Device { Serial = "synthetic-device", Model = "Demo Android phone", State = "device", Trusted = true } }, DownloadMbps = 120 + Math.Sin(i * .35) * 60, UploadMbps = 8 + Math.Cos(i * .4) * 3, DownloadBytes = 536870912, UploadBytes = 16777216, UptimeSeconds = 125, ActiveFlows = 12 });
             await Task.Delay(300);

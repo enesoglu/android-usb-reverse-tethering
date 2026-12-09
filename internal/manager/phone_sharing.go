@@ -3,20 +3,47 @@ package manager
 import (
 	"context"
 	"errors"
+	"maps"
 	"time"
 )
 
-// phoneSharing preserves enough state to restore the previous USB function
-// and keeps reverse auto-connect paused across USB re-enumeration and restarts.
+// phoneSharing is the format used by settings that predate per-phone USB modes.
 type phoneSharing struct {
 	Serial          string `json:"serial"`
 	RestoreFunction string `json:"restoreFunction"`
 }
 
-const (
-	checkingPhoneShare    = "Checking the phone's USB sharing mode"
-	reconnectSharingPhone = "Reconnect the same phone over USB to change sharing mode"
-)
+const checkingPhoneShare = "Checking this phone's USB sharing mode"
+
+func (m *Manager) isSharing(serial string) bool {
+	_, sharing := m.config.PhoneShares[serial]
+	return sharing
+}
+
+func (m *Manager) readyForSharing(serial string) bool {
+	for _, device := range m.devices {
+		if device.Serial == serial && device.State == "device" {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Manager) savePhoneShareLocked(serial, restore string, sharing bool) error {
+	next := m.config
+	next.PhoneShares = make(map[string]string, len(m.config.PhoneShares)+1)
+	maps.Copy(next.PhoneShares, m.config.PhoneShares)
+	if sharing {
+		next.PhoneShares[serial] = restore
+	} else {
+		delete(next.PhoneShares, serial)
+	}
+	if err := m.save(next); err != nil {
+		return err
+	}
+	m.config = next
+	return nil
+}
 
 func usbFunctionApplied(state, function string) bool {
 	if function == "" {
@@ -40,21 +67,24 @@ func (m *Manager) UsePhoneInternet(serial string) error {
 	if m.ctx == nil || m.ctx.Err() != nil || m.closed {
 		return errors.New("device manager is unavailable")
 	}
-	if m.phoneSwitching || m.config.PhoneSharing != nil {
+	if m.phoneSwitching || m.isSharing(serial) {
 		return errors.New("a USB sharing mode is already selected")
 	}
 	if m.active != nil && m.active.device.Serial != serial {
 		return errors.New("select the phone currently connected to USB Relay")
 	}
-	for _, device := range m.devices {
-		if device.Serial == serial && device.State == "device" && m.trust(serial).Pin != "" {
-			m.phoneSwitching = true
-			m.shutdown.Add(1)
-			go m.startPhoneSharing(serial)
-			return nil
-		}
+	if !m.readyForSharing(serial) || m.trust(serial).Pin == "" {
+		return errors.New("connect a paired phone over USB first")
 	}
-	return errors.New("connect a paired phone over USB first")
+	m.beginPhoneSharingLocked(serial)
+	return nil
+}
+
+func (m *Manager) beginPhoneSharingLocked(serial string) {
+	m.phoneSwitching = true
+	m.phoneSwitchMessage = "Switching Windows to the phone's USB connection"
+	m.shutdown.Add(1)
+	go m.startPhoneSharing(serial)
 }
 
 func (m *Manager) startPhoneSharing(serial string) {
@@ -63,25 +93,33 @@ func (m *Manager) startPhoneSharing(serial string) {
 	restore, supported := restoreUSBFunction(state)
 	m.mu.Lock()
 	if err != nil || !supported {
-		m.message = "USB sharing cannot start in the phone's current USB mode. Connect the paired phone directly over USB."
+		message := "USB sharing cannot start in this phone's current USB mode. Connect the paired phone directly over USB."
+		if m.isSharing(serial) {
+			m.sharingMessages[serial] = message
+		} else {
+			m.message = message
+		}
 		m.mu.Unlock()
 		return
 	}
-	sharing := &phoneSharing{Serial: serial, RestoreFunction: restore}
-	next := m.config
-	next.PhoneSharing = sharing
-	if err := m.save(next); err != nil {
-		m.message = "Could not save the previous USB mode"
+	if err := m.savePhoneShareLocked(serial, restore, true); err != nil {
+		message := "Could not save the previous USB mode"
+		if m.isSharing(serial) {
+			m.sharingMessages[serial] = message
+		} else {
+			m.message = message
+		}
 		m.mu.Unlock()
 		return
 	}
-	m.config = next
-	m.resumeSerial = ""
-	m.state = "switching"
-	m.message = "Switching Windows to the phone's USB connection"
+	if m.resumeSerial == serial {
+		m.resumeSerial = ""
+	}
 	active := m.active
-	if active != nil {
+	if active != nil && active.device.Serial == serial {
 		active.cancel()
+	} else {
+		active = nil
 	}
 	m.mu.Unlock()
 	if active != nil {
@@ -97,10 +135,10 @@ func (m *Manager) startPhoneSharing(serial string) {
 	enabled := waitUSBFunction(ctx, m.backend, serial, "rndis")
 	cancel()
 	if !enabled {
-		if m.restorePhoneUSB(sharing) {
-			m.endPhoneSharing(sharing, active != nil, "This phone could not start USB sharing")
+		if m.restorePhoneUSB(serial, restore) {
+			m.endPhoneSharing(serial, active != nil, "This phone could not start USB sharing")
 		} else {
-			m.setPhoneSharingStatus("Reconnect the phone or turn off USB tethering on Android, then choose Use PC internet")
+			m.setPhoneSharingStatus(serial, "Reconnect the phone or turn off USB tethering on Android, then choose Use PC internet")
 		}
 		return
 	}
@@ -109,62 +147,63 @@ func (m *Manager) startPhoneSharing(serial string) {
 	internet, otherRoute := m.backend.TetherInternet(ctx, serial)
 	cancel()
 	if internet && otherRoute {
-		m.setPhoneSharingStatus("The phone's internet works over USB. Windows still prefers another connection. Disconnect it in Windows to use the phone.")
+		m.setPhoneSharingStatus(serial, "The phone's internet works over USB. Windows still prefers another connection. Disconnect it in Windows to use the phone.")
 	} else if internet {
-		m.setPhoneSharingStatus("Internet verified through the phone's USB connection")
+		m.setPhoneSharingStatus(serial, "Internet verified through the phone's USB connection")
 	} else {
-		m.setPhoneSharingStatus("USB sharing is on. Windows could not verify internet through the phone. Check its data connection.")
+		m.setPhoneSharingStatus(serial, "USB sharing is on. Windows could not verify internet through the phone. Check its data connection.")
 	}
 }
 
-func (m *Manager) UsePCInternet() error {
+func (m *Manager) UsePCInternet(serial string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.ctx == nil || m.ctx.Err() != nil || m.closed {
 		return errors.New("device manager is unavailable")
 	}
-	if m.phoneSwitching || m.config.PhoneSharing == nil {
-		return errors.New("there is no phone sharing session ready to stop")
+	restore, sharing := m.config.PhoneShares[serial]
+	if m.phoneSwitching || !sharing || !m.readyForSharing(serial) {
+		return errors.New("select a connected phone that is sharing its internet")
 	}
 	m.phoneSwitching = true
-	m.state = "switching"
-	m.message = "Restoring the phone's previous USB mode"
-	sharing := m.config.PhoneSharing
+	m.phoneSwitchMessage = "Restoring the phone's previous USB mode"
 	m.shutdown.Add(1)
 	go func() {
 		defer m.finishPhoneSwitch()
-		if !m.restorePhoneUSB(sharing) {
-			m.setPhoneSharingStatus("Reconnect the same phone over USB, then try Use PC internet again")
+		if !m.restorePhoneUSB(serial, restore) {
+			m.setPhoneSharingStatus(serial, "Reconnect this phone over USB, then try Use PC internet again")
 			return
 		}
-		m.endPhoneSharing(sharing, true, "Connecting the phone to this computer")
+		m.endPhoneSharing(serial, true, "Connecting the phone to this computer")
 	}()
 	return nil
 }
 
-func (m *Manager) restorePhoneUSB(sharing *phoneSharing) bool {
+func (m *Manager) restorePhoneUSB(serial, restore string) bool {
 	ctx, cancel := context.WithTimeout(m.ctx, 12*time.Second)
 	defer cancel()
-	state, err := m.backend.USBState(ctx, sharing.Serial)
-	if err == nil && usbFunctionApplied(state, sharing.RestoreFunction) {
-		return true
-	}
-	// Re-enumeration can hide ADB briefly. Wait for the same phone before
-	// asking it to switch back, and never change another USB device.
+	state, err := m.backend.USBState(ctx, serial)
 	if err != nil {
 		reconnect, stop := context.WithTimeout(ctx, 5*time.Second)
-		ready := waitUSBFunction(reconnect, m.backend, sharing.Serial, "rndis")
+		ready := waitUSBFunction(reconnect, m.backend, serial, "rndis")
 		stop()
-		if !ready {
-			state, err = m.backend.USBState(ctx, sharing.Serial)
-			return err == nil && usbFunctionApplied(state, sharing.RestoreFunction)
+		if ready {
+			state, err = "rndis,adb", nil
+		} else {
+			state, err = m.backend.USBState(ctx, serial)
 		}
 	}
-	if err == nil && !usbFunctionApplied(state, "rndis") {
+	if err != nil {
 		return false
 	}
-	changeUSBFunction(ctx, m.backend, sharing.Serial, sharing.RestoreFunction)
-	return waitUSBFunction(ctx, m.backend, sharing.Serial, sharing.RestoreFunction)
+	if _, restored := restoreUSBFunction(state); restored {
+		return true
+	}
+	if !usbFunctionApplied(state, "rndis") {
+		return false
+	}
+	changeUSBFunction(ctx, m.backend, serial, restore)
+	return waitUSBFunction(ctx, m.backend, serial, restore)
 }
 
 func changeUSBFunction(ctx context.Context, backend Backend, serial, function string) {
@@ -190,11 +229,10 @@ func waitUSBFunction(ctx context.Context, backend Backend, serial, function stri
 	return false
 }
 
-func (m *Manager) setPhoneSharingStatus(message string) {
+func (m *Manager) setPhoneSharingStatus(serial, message string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.state = "phone_sharing"
-	m.message = message
+	m.sharingMessages[serial] = message
 }
 
 func (m *Manager) finishPhoneSwitch() {
@@ -204,61 +242,61 @@ func (m *Manager) finishPhoneSwitch() {
 	m.shutdown.Done()
 }
 
-func (m *Manager) endPhoneSharing(sharing *phoneSharing, resume bool, message string) {
+func (m *Manager) endPhoneSharing(serial string, resume bool, message string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.clearPhoneSharingLocked(sharing, resume, message)
+	m.clearPhoneSharingLocked(serial, resume, message)
 }
 
-func (m *Manager) clearPhoneSharingLocked(sharing *phoneSharing, resume bool, message string) bool {
-	next := m.config
-	next.PhoneSharing = nil
-	if err := m.save(next); err != nil {
-		m.state = "phone_sharing"
-		m.message = "USB mode was restored, but the change could not be saved. Try Use PC internet again."
-		return false
+func (m *Manager) clearPhoneSharingLocked(serial string, resume bool, message string) {
+	if err := m.savePhoneShareLocked(serial, "", false); err != nil {
+		m.sharingMessages[serial] = "USB mode was restored, but the change could not be saved. Try Use PC internet again."
+		return
 	}
-	m.config = next
+	delete(m.sharingMessages, serial)
+	if m.active != nil {
+		return
+	}
 	m.state = "disconnected"
 	m.message = message
 	if resume {
-		m.resumeSerial = sharing.Serial
+		m.resumeSerial = serial
 		m.resumeUntil = time.Now().Add(30 * time.Second)
-		delete(m.suppressed, sharing.Serial)
-		delete(m.retry, sharing.Serial)
+		delete(m.suppressed, serial)
+		delete(m.retry, serial)
 	}
-	return true
 }
 
-// Called with m.mu held. The ADB check runs without it, so recheck ownership
-// before clearing a marker after an unplug or manual change on Android.
-func (m *Manager) phoneSharingBlocksReverse(ctx context.Context, ready map[string]bool) bool {
-	if m.phoneSwitching {
-		return true
+// A saved mode only applies while its own phone is attached. A phone that was
+// sharing can return with Android's default USB function after being unplugged.
+func (m *Manager) reconcilePhoneSharing(ctx context.Context, ready map[string]bool) {
+	for serial := range m.sharingMessages {
+		if !ready[serial] && !m.phoneSwitching {
+			delete(m.sharingMessages, serial)
+		}
 	}
-	sharing := m.config.PhoneSharing
-	if sharing == nil {
-		return false
+	for serial, restore := range m.config.PhoneShares {
+		if m.phoneSwitching || !ready[serial] {
+			continue
+		}
+		message := m.sharingMessages[serial]
+		m.mu.Unlock()
+		state, err := m.backend.USBState(ctx, serial)
+		m.mu.Lock()
+		current, saved := m.config.PhoneShares[serial]
+		if err != nil || m.phoneSwitching || !saved || current != restore || m.sharingMessages[serial] != message {
+			continue
+		}
+		if usbFunctionApplied(state, "rndis") && message == "" {
+			m.sharingMessages[serial] = "This phone is sharing its connection over USB"
+		}
+		if _, restorable := restoreUSBFunction(state); restorable {
+			if message != "" {
+				// Android ended sharing while the same phone remained attached.
+				m.clearPhoneSharingLocked(serial, false, "USB sharing ended")
+			} else if m.trust(serial).Pin != "" {
+				m.beginPhoneSharingLocked(serial)
+			}
+		}
 	}
-	if !ready[sharing.Serial] {
-		m.state = "phone_sharing"
-		m.message = reconnectSharingPhone
-		return true
-	}
-	m.mu.Unlock()
-	state, err := m.backend.USBState(ctx, sharing.Serial)
-	m.mu.Lock()
-	if m.phoneSwitching || m.config.PhoneSharing != sharing {
-		return m.phoneSwitching || m.config.PhoneSharing != nil
-	}
-	if err != nil {
-		return true
-	}
-	if _, restorable := restoreUSBFunction(state); restorable {
-		return !m.clearPhoneSharingLocked(sharing, false, "USB sharing ended")
-	}
-	if usbFunctionApplied(state, "rndis") && (m.message == checkingPhoneShare || m.message == reconnectSharingPhone) {
-		m.message = "The phone is sharing its connection over USB"
-	}
-	return true
 }
