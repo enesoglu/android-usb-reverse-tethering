@@ -22,6 +22,7 @@ type fakeADB struct {
 	devices        []adb.Device
 	phone          identity.Identity
 	calls, cleaned int
+	skipPhone      bool
 	client         *tls.Conn
 	usbState       string
 	usbChanges     int
@@ -35,7 +36,7 @@ func (f *fakeADB) List(context.Context) ([]adb.Device, error) {
 	defer f.mu.Unlock()
 	return append([]adb.Device{}, f.devices...), nil
 }
-func (f *fakeADB) Stop(string) {}
+func (f *fakeADB) Stop(adb.Device) {}
 func (f *fakeADB) USBState(context.Context, string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -69,8 +70,12 @@ func (f *fakeADB) TetherInternet(context.Context, string) (bool, bool) { return 
 func (f *fakeADB) Prepare(ctx context.Context, d adb.Device, p adb.Provision, automatic bool) (func(), error) {
 	f.mu.Lock()
 	f.calls++
-	phone := f.phone
+	phone, skipPhone := f.phone, f.skipPhone
 	f.mu.Unlock()
+	cleanup := func() { f.mu.Lock(); f.cleaned++; f.mu.Unlock() }
+	if skipPhone {
+		return cleanup, nil
+	}
 	go func() {
 		config := &tls.Config{MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, Certificates: []tls.Certificate{phone.Certificate}, NextProtos: []string{"usb-relay/2"}, InsecureSkipVerify: true}
 		config.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error {
@@ -100,7 +105,7 @@ func (f *fakeADB) Prepare(ctx context.Context, d adb.Device, p adb.Provision, au
 		f.mu.Unlock()
 		<-ctx.Done()
 	}()
-	return func() { f.mu.Lock(); f.cleaned++; f.mu.Unlock() }, nil
+	return cleanup, nil
 }
 func (f *fakeADB) set(devices ...adb.Device) { f.mu.Lock(); f.devices = devices; f.mu.Unlock() }
 func (f *fakeADB) count() int                { f.mu.Lock(); defer f.mu.Unlock(); return f.calls }
@@ -137,6 +142,17 @@ func fixture(t *testing.T, known bool) (*Manager, *fakeADB, context.Context) {
 	t.Cleanup(func() { cancel(); m.shutdown.Wait() })
 	return m, backend, ctx
 }
+func TestPhoneStartupTimeoutReleasesMapping(t *testing.T) {
+	m, f, ctx := fixture(t, true)
+	f.skipPhone = true
+	if err := m.runSession(ctx, &session{device: f.devices[0]}, f.phone.Pin, true, false, m.config.Settings, 20*time.Millisecond); !errors.Is(err, errPhoneStartupTimeout) {
+		t.Fatalf("got %v, want phone startup timeout", err)
+	}
+	if f.cleaned != 1 {
+		t.Fatal("startup timeout did not release the mapping")
+	}
+}
+
 func TestUnknownPhoneRequiresManualPairing(t *testing.T) {
 	m, f, ctx := fixture(t, false)
 	m.poll(ctx)
@@ -344,6 +360,34 @@ func TestPhoneSharingWaitsForTunnelCleanupAndBlocksReconnect(t *testing.T) {
 	state, _ := f.USBState(ctx, "synthetic-phone")
 	if state != "mtp,adb" {
 		t.Fatalf("original USB function was not restored: %s", state)
+	}
+}
+
+func TestReverseResumeRetainsSelectionAcrossUSBGap(t *testing.T) {
+	m, backend, ctx := fixture(t, true)
+	m.config.Settings.AutoConnect = false
+	m.config.PhoneSharing = &phoneSharing{Serial: "synthetic-phone", RestoreFunction: "mtp"}
+	backend.usbState = "rndis,adb"
+	m.poll(ctx)
+
+	if err := m.UsePCInternet(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		snapshot := m.Snapshot()
+		return !snapshot.PhoneSharing && !snapshot.PhoneSwitching
+	})
+	if m.resumeSerial != "synthetic-phone" {
+		t.Fatal("explicit direction change did not schedule a reverse connection")
+	}
+
+	backend.set()
+	m.poll(ctx)
+	backend.set(adb.Device{Serial: "synthetic-phone", State: "device", Transport: "2"})
+	m.poll(ctx)
+
+	if snapshot := m.Snapshot(); snapshot.Serial != "synthetic-phone" {
+		t.Fatalf("explicit reverse connection was lost across enumeration: state=%s", snapshot.State)
 	}
 }
 

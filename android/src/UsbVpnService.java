@@ -48,7 +48,19 @@ public final class UsbVpnService extends VpnService {
         if(ConnectionPolicy.isStop(intent.getAction())){
             if(ConnectionPolicy.isUserStop(intent.getAction()))getSharedPreferences("secure_connection",MODE_PRIVATE).edit().putBoolean("manual_stop",true).apply();
             Session previous=current;
-            if(previous!=null){new Thread(()->{previous.userStop();previous.close();handler.post(()->{if(current==previous)stopSelf();});},"usb-user-stop").start();handler.postDelayed(()->{previous.close();if(current==previous)stopSelf();},750);}else stopSelf();
+            if (previous == null) {
+                finishStop(startId);
+            } else {
+                new Thread(() -> {
+                    previous.userStop();
+                    previous.close();
+                    handler.post(() -> finishStop(startId));
+                }, "usb-user-stop").start();
+                handler.postDelayed(() -> {
+                    previous.close();
+                    finishStop(startId);
+                }, 750);
+            }
             return START_NOT_STICKY;
         }
         ConnectionConfig config;
@@ -60,9 +72,18 @@ public final class UsbVpnService extends VpnService {
         getSharedPreferences("status", MODE_PRIVATE).edit().putString("state", "connecting").remove("last_error").apply();
         Session session = new Session(config);
         current = session;
+        handler.removeCallbacks(refresh);
         handler.post(refresh);
         new Thread(() -> runSession(session, startId), "usb-vpn-download").start();
         return START_NOT_STICKY;
+    }
+
+    private void finishStop(int startId) {
+        if (!stopSelfResult(startId)) return;
+        current = null;
+        getSharedPreferences("status", MODE_PRIVATE).edit().putString("state", "disconnected").apply();
+        handler.removeCallbacks(refresh);
+        stopForeground(STOP_FOREGROUND_REMOVE);
     }
 
     private Notification notification(String text) {
@@ -116,7 +137,11 @@ public final class UsbVpnService extends VpnService {
             session.upload = upload;
             upload.start();
             session.phase = "transfer";
-            getSharedPreferences("status", MODE_PRIVATE).edit().putString("state", "connected").putString("phase", "transfer").apply();
+            handler.post(() -> {
+                if (current == session && !session.closed) {
+                    getSharedPreferences("status", MODE_PRIVATE).edit().putString("state", "connected").putString("phase", "transfer").apply();
+                }
+            });
             byte[] packet = new byte[session.mtu];
             while (!session.closed) {
                 int size = networkInput.readUnsignedShort();
@@ -133,8 +158,7 @@ public final class UsbVpnService extends VpnService {
                 }
             }
         } catch (Exception error) {
-            // Persist only the exception class, never destination addresses or user traffic.
-            if(!session.closed)getSharedPreferences("status",MODE_PRIVATE).edit().putString("last_error",error.getClass().getSimpleName()).putString("phase",session.phase).putString("state","failed").apply();
+            reportFailure(session, error);
         } finally {
             session.close();
             handler.post(() -> {
@@ -166,8 +190,19 @@ public final class UsbVpnService extends VpnService {
                 }
             }
         } catch (Exception error) {
-            if (!session.closed) getSharedPreferences("status", MODE_PRIVATE).edit().putString("last_error", error.getClass().getSimpleName()).putString("phase", session.phase).putString("state", "failed").apply();
+            reportFailure(session, error);
         } finally { session.close(); }
+    }
+
+    private void reportFailure(Session session, Exception error) {
+        if (session.closed) return;
+        String phase = session.phase;
+        handler.post(() -> {
+            if (current == session) {
+                // Persist only the exception class, never destination addresses or user traffic.
+                getSharedPreferences("status", MODE_PRIVATE).edit().putString("last_error", error.getClass().getSimpleName()).putString("phase", phase).putString("state", "failed").apply();
+            }
+        });
     }
 
     @Override public void onRevoke() { Session session=current;if(session!=null)new Thread(()->session.userStop(),"usb-revoked").start();stopSelf(); }

@@ -65,10 +65,12 @@ func (q *fairQueue) tryPush(packet *stack.PacketBuffer, drop bool) bool {
 		limit = 64
 	}
 	byteLimit := 8 * 1024 * 1024
+	packetLimit := 1024
 	if !isUDP {
 		byteLimit -= 64 * 1024
+		packetLimit -= 64
 	}
-	if q.closed || q.bytes+packet.Size() > byteLimit || q.count >= 1024 || (f != nil && len(f.packets)-f.head >= limit) {
+	if q.closed || q.bytes+packet.Size() > byteLimit || q.count >= packetLimit || (f != nil && len(f.packets)-f.head >= limit) {
 		if drop {
 			q.metrics.QueueRejections.Add(1)
 			if isUDP {
