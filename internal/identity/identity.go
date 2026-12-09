@@ -61,11 +61,11 @@ func New() (Identity, error) {
 
 // LoadOrCreate persists a new identity only when no record exists; damaged records never reset trust silently.
 func LoadOrCreate(dir string) (Identity, error) {
-	path := filepath.Join(dir, "identity.dpapi")
+	path := filepath.Join(dir, "identity"+private.Extension)
 	var saved record
 	err := private.Load(path, &saved)
 	if errors.Is(err, os.ErrNotExist) {
-		if _, settingsErr := os.Stat(filepath.Join(dir, "settings.dpapi")); settingsErr == nil {
+		if _, settingsErr := os.Lstat(filepath.Join(dir, "settings"+private.Extension)); !errors.Is(settingsErr, os.ErrNotExist) {
 			return Identity{}, errors.New("desktop identity is missing while saved settings remain; explicit recovery is required")
 		}
 

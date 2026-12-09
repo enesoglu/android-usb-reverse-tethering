@@ -13,6 +13,8 @@ import (
 	"unsafe"
 )
 
+const Extension = ".dpapi"
+
 func protect(data []byte, decrypt bool) ([]byte, error) {
 	if len(data) == 0 {
 		return nil, errors.New("empty protected data")
