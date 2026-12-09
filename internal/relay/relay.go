@@ -75,6 +75,12 @@ func (e *InvalidPacketError) Error() string { return "invalid ipv4 packet" }
 func ReadPacket(reader io.Reader) ([]byte, error) { return readPacket(reader, MTU) }
 
 func readPacket(reader io.Reader, limit int) ([]byte, error) {
+	return readPacketInto(reader, nil, limit)
+}
+
+// readPacketInto reads one packet into scratch when it is large enough, so the
+// serve loop can reuse one buffer. The result aliases scratch until the next call.
+func readPacketInto(reader io.Reader, scratch []byte, limit int) ([]byte, error) {
 	var prefix [2]byte
 	if _, err := io.ReadFull(reader, prefix[:]); err != nil {
 		return nil, err
@@ -93,7 +99,10 @@ func readPacket(reader io.Reader, limit int) ([]byte, error) {
 	if size < 20 || size > limit {
 		return nil, errors.New("invalid packet size")
 	}
-	packet := make([]byte, size)
+	if cap(scratch) < size {
+		scratch = make([]byte, size)
+	}
+	packet := scratch[:size]
 	if _, err := io.ReadFull(reader, packet); err != nil {
 		return nil, err
 	}
@@ -146,6 +155,43 @@ func (writer *PacketWriter) Write(packet []byte) error {
 
 // WritePacket encodes one packet for callers without a persistent writer.
 func WritePacket(writer io.Writer, packet []byte) error { return NewPacketWriter(writer).Write(packet) }
+
+// writePacketBuffer frames a netstack packet straight from its backing views
+// into writer, without first copying it into a contiguous slice.
+func writePacketBuffer(writer *bufio.Writer, packet *stack.PacketBuffer) (int, error) {
+	size := packet.Size()
+	if size < 20 || size > MTU {
+		return 0, errors.New("invalid packet size")
+	}
+	var prefix [2]byte
+	binary.BigEndian.PutUint16(prefix[:], uint16(size))
+	if _, err := writer.Write(prefix[:]); err != nil {
+		return 0, err
+	}
+	// AsViewList avoids the per-packet slice allocation of AsSlices.
+	views, offset := packet.AsViewList()
+	remaining := size
+	for view := views.Front(); view != nil && remaining > 0; view = view.Next() {
+		data := view.AsSlice()
+		if offset >= len(data) {
+			offset -= len(data)
+			continue
+		}
+		data = data[offset:]
+		offset = 0
+		if len(data) > remaining {
+			data = data[:remaining]
+		}
+		if _, err := writer.Write(data); err != nil {
+			return 0, err
+		}
+		remaining -= len(data)
+	}
+	if remaining != 0 {
+		return 0, errors.New("packet buffer shorter than its size")
+	}
+	return size, nil
+}
 
 func destination(id stack.TransportEndpointID) string {
 	address := id.LocalAddress.String()
@@ -322,7 +368,6 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 	writerDone := make(chan error, 1)
 	go func() {
 		buffered := bufio.NewWriterSize(conn, 32768)
-		packetWriter := NewPacketWriter(buffered)
 		for {
 			packet := link.queue.read(ctx)
 			if packet == nil {
@@ -330,12 +375,8 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 				return
 			}
 			for count := 0; ; count++ {
-				view := packet.ToView()
-				data := view.ToSlice()
-				size := len(data)
 				conn.SetWriteDeadline(time.Now().Add(15 * time.Second))
-				err := packetWriter.Write(data)
-				view.Release()
+				size, err := writePacketBuffer(buffered, packet)
 				packet.DecRef()
 				if err != nil {
 					writerDone <- err
@@ -363,8 +404,10 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 	}()
 	defer func() { cancel(); <-writerDone }()
 	reader := bufio.NewReaderSize(conn, 65536)
+	// One reused read buffer; MakeWithData below makes the netstack's own copy.
+	scratch := make([]byte, mtu)
 	for {
-		data, err := readPacket(reader, mtu)
+		data, err := readPacketInto(reader, scratch, mtu)
 		if err != nil {
 			return err
 		}
