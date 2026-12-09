@@ -1,22 +1,28 @@
-# USB Relay 0.4.0-alpha.1
+# USB Relay 0.5.0-alpha.1
 
-This alpha improves the USB data path, startup behavior and developer documentation.
+USB Relay now shares your computer's internet with Android over USB on Windows, Linux, and macOS.
 
 ## What's changed
 
-- More efficient packet sizing and batching, while retaining compatibility with older framing.
-- Bounded TCP backpressure and reserved queue headroom for UDP.
-- Improved Android VPN worker scheduling.
-- Optional startup directly in the system tray.
-- A public engineering guide covering USB negotiation, Android VPN/TUN, ADB, accessory transport and flow control.
-- Simplified public documentation and generic interface examples without device/session records.
+- Linux and macOS have a foreground terminal app with explicit pairing, saved phone identities, and automatic reconnect for remembered phones.
+- All four Linux and macOS packages include the signed Android companion and checksums. ADB is installed separately.
+- The Windows app can switch between the computer's connection and Android USB tethering on compatible phones. Tunnel startup, Android shutdown, and Windows installer updates also have fixes.
+- macOS forwards large IPv4 UDP datagrams through the same authenticated tunnel.
 
 ## Downloads
 
-Choose **Windows x64 Setup.exe** for installation or **Portable.zip** for a self-contained folder. Windows installs the bundled Android companion automatically; the separate APK is available for manual use. Source, checksums and build metadata are included with this release.
+| Computer | Asset suffix |
+| --- | --- |
+| Windows x64 | `-windows-x64-setup.exe` or `-windows-x64-portable.zip` |
+| Linux x86-64 | `-linux-x64-cli.tar.gz` |
+| Linux ARM64 | `-linux-arm64-cli.tar.gz` |
+| macOS Intel | `-macos-x64-cli.tar.gz` |
+| macOS Apple silicon | `-macos-arm64-cli.tar.gz` |
 
-[Installation guide](https://github.com/enesoglu/android-usb-reverse-tethering/blob/main/docs/INSTALLATION.md) · [Engineering guide](https://github.com/enesoglu/android-usb-reverse-tethering/blob/main/docs/reverse-tethering-engineering.md)
+Verify downloads with `SHA256SUMS.txt`. The standalone signed Android APK, build metadata, and corresponding source archive are available below.
 
-Throughput varies by USB link, device scheduling and network conditions; there is no fixed minimum or gigabit guarantee. Download consistency and loaded latency remain work in progress. General IPv6 and ICMP forwarding are not implemented. Android permits one VPN per profile, and Windows binaries are not Authenticode-signed.
+[Windows setup](https://github.com/enesoglu/android-usb-reverse-tethering/blob/main/docs/INSTALLATION.md) · [Linux and macOS setup](https://github.com/enesoglu/android-usb-reverse-tethering/blob/main/docs/INSTALLATION-CLI.md) · [Verification and limits](https://github.com/enesoglu/android-usb-reverse-tethering/blob/main/docs/verification.md)
 
-GPL-3.0-only, no warranty. Existing Android installations retain the release signing identity and can update normally. Never include private signing/pairing state or device identifiers in public reports.
+The terminal app was tested on Linux and macOS in CI with simulated ADB devices. Physical phone testing on these hosts remains pending. This release shares IPv4 TCP and UDP, requires Android 10 or newer, and supports one active phone. Throughput varies by USB link, phone, and network. Windows binaries are unsigned.
+
+GPL-3.0-only, no warranty.
