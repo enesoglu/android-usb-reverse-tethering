@@ -350,15 +350,10 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 		m.message = "Approve the VPN on your phone if prompted"
 	}
 	m.mu.Unlock()
-	hosts := map[netip.Addr]bool{}
-	if addresses, e := net.InterfaceAddrs(); e == nil {
-		for _, raw := range addresses {
-			if prefix, e := netip.ParsePrefix(raw.String()); e == nil {
-				hosts[prefix.Addr().Unmap()] = true
-			}
-		}
-	}
-	policy := relay.Policy{AllowLAN: settings.AllowLAN, HostAddresses: hosts, DiagnosticPorts: m.diagnosticPorts}
+	// Re-read the PC's addresses during the session so adapters that appear
+	// later (VPN, WSL, Docker) stay unreachable from the phone.
+	hosts := relay.NewHostAddressCache(time.Second)
+	policy := relay.Policy{AllowLAN: settings.AllowLAN, IsHostAddress: hosts.Contains, DiagnosticPorts: m.diagnosticPorts}
 	for {
 		conn, err := listener.Accept()
 		if err != nil {

@@ -16,8 +16,10 @@ var (
 type Policy struct {
 	AllowLAN        bool
 	DiagnosticPorts map[uint16]bool
-	HostAddresses   map[netip.Addr]bool
-	LegacyLab       bool
+	// IsHostAddress reports the PC's own addresses, which stay blocked even
+	// with AllowLAN. Use HostAddressCache.Contains outside tests.
+	IsHostAddress func(netip.Addr) bool
+	LegacyLab     bool
 }
 
 func (p Policy) allow(address netip.Addr, port uint16) bool {
@@ -28,7 +30,7 @@ func (p Policy) allow(address netip.Addr, port uint16) bool {
 	if address == emulatorHost {
 		return p.DiagnosticPorts[port]
 	}
-	if address.IsLoopback() || address.IsUnspecified() || address.IsMulticast() || address.IsLinkLocalUnicast() || p.HostAddresses[address] || address == broadcast {
+	if address.IsLoopback() || address.IsUnspecified() || address.IsMulticast() || address.IsLinkLocalUnicast() || (p.IsHostAddress != nil && p.IsHostAddress(address)) || address == broadcast {
 		return false
 	}
 	return (!address.IsPrivate() && !sharedAddressSpace.Contains(address)) || p.AllowLAN
