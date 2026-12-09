@@ -1,4 +1,4 @@
-# USB Relay 0.5.0-alpha.1
+# USB Relay 0.5.0-alpha.2
 
 USB Relay now shares your computer's internet with Android over USB on Windows, Linux, and macOS.
 
