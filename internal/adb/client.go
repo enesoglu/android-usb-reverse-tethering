@@ -89,9 +89,6 @@ func (c *Client) run(ctx context.Context, input string, args ...string) (string,
 	if err != nil {
 		return "", errors.New("ADB operation failed; check USB debugging and the device")
 	}
-	if len(output) > 2*1024*1024 {
-		return "", errors.New("ADB response exceeded the size limit")
-	}
 	return string(output), nil
 }
 
