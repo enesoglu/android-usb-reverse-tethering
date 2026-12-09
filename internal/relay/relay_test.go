@@ -170,13 +170,16 @@ func TestUDPEchoThroughRelay(t *testing.T) {
 	}
 }
 func testUDPEchoThroughRelay(t *testing.T, negotiated bool) {
-	server, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	server, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer server.Close()
+	if err := server.SetWriteBuffer(udpBufferSize); err != nil {
+		t.Fatal(err)
+	}
 	go func() {
-		data := make([]byte, 65535)
+		data := make([]byte, udpBufferSize)
 		for {
 			n, addr, err := server.ReadFrom(data)
 			if err != nil {
@@ -197,10 +200,10 @@ func testUDPEchoThroughRelay(t *testing.T, negotiated bool) {
 		if _, err := conn.Write(data); err != nil {
 			t.Fatal(err)
 		}
-		got := make([]byte, 65535)
+		got := make([]byte, udpBufferSize)
 		n, err := conn.Read(got)
 		if err != nil || !bytes.Equal(got[:n], data) {
-			t.Fatalf("datagram changed: n=%d err=%v", n, err)
+			t.Fatalf("%d-byte datagram changed: n=%d err=%v", len(data), n, err)
 		}
 	}
 }
