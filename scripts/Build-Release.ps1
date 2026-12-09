@@ -106,6 +106,8 @@ try {
  if (-not (Test-Path -LiteralPath $InnoCompiler)) {throw 'Inno Setup compiler not found. Run the approved scripts/Install-InnoSetup.ps1 first'}
  & $InnoCompiler '/Q' ('/DVersion='+$version.version) ('/DSourceDir='+$output) ('/DOutputDir='+$stage) packaging\usb-relay.iss
  if ($LASTEXITCODE -ne 0) {throw 'Installer build failed'}
+ $names+=@(python scripts/package-cli.py --output $stage)
+ if ($LASTEXITCODE -ne 0) {throw 'Linux and macOS CLI package build failed'}
  if (-not $SkipSourceArchive) {
   python scripts/package-source.py --version $version.version --output $stage
   if ($LASTEXITCODE -ne 0) {throw 'Corresponding source archive failed'}

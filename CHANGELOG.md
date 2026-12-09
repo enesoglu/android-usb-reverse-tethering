@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0-alpha.1
+
+- Add downloadable Linux and macOS terminal bundles for x86-64 and ARM64, with the signed Android companion and SHA-256 checksums.
+- Add foreground sessions, saved phone identities, and USB reconnect on Linux and macOS.
+- Add Windows controls for switching between the computer's and the phone's internet connections on compatible devices.
+- Harden tunnel startup, Android service shutdown and installer updates.
+- Preserve large IPv4 UDP datagrams on macOS and validate both new platforms in CI.
+
 ## 0.4.0-alpha.1
 
 - Negotiate up to 9000-byte USB VPN packets inside authenticated TLS while retaining 1500-byte v2 compatibility.
