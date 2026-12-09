@@ -2,9 +2,9 @@
 
 ## Packet path
 
-Android applications -> Android VpnService IPv4 TUN -> URV2/URV3 framed packets in TLS 1.3 -> USB ADB reverse -> Windows gVisor netstack -> host TCP/UDP sockets -> PC Internet connection.
+Android applications -> Android VpnService IPv4 TUN -> URV2/URV3 framed packets in TLS 1.3 -> USB ADB reverse -> host gVisor netstack -> host TCP/UDP sockets -> PC Internet connection.
 
-Neither packet compression nor a Windows network adapter is used. Android protects the transport socket from its own VPN before connecting to loopback. Go and Android's TLS implementations provide the cryptography; the application does not implement TLS primitives.
+The relay uses host TCP/UDP sockets without installing a network adapter. Android protects the transport socket from its own VPN before connecting to loopback. Go and Android's TLS implementations provide the cryptography; the application does not implement TLS primitives.
 
 TLS negotiates ALPN `usb-relay/2`, requires P-256 client identity and verifies pinned SHA-256 SPKI hashes. Initial enrollment accepts a client identity only for a manually initiated pending connection and commits it after the fresh 32-byte nonce has been verified. Subsequent connections require the saved phone pin. The phone verifies the desktop pin provisioned through authorized ADB. TLS 1.2, a wrong nonce and changed pins fail. Handshakes time out; no plaintext version negotiation is supported.
 
@@ -12,17 +12,18 @@ The encrypted application hello is ASCII URV2 followed by the 32-byte nonce for 
 
 ## Module boundaries
 
-- `internal/private`: bounded DPAPI state I/O, authenticated encryption through Windows, atomic replacement. Current-user scope, no machine-wide decryption flag.
+- `internal/private`: bounded state I/O and atomic replacement. Windows uses current-user DPAPI. Linux and macOS use owner-only files and lock the state directory during each command that uses it.
 - `internal/identity`: persistent P-256 certificate/key and SPKI pin. A corrupt identity or missing identity beside existing pairing state fails closed rather than silently resetting trust.
 - `internal/securetunnel`: TLS authentication, exact peer validation, ALPN and enrollment boundary.
 - `internal/relay`: packet validation, gVisor TCP/UDP forwarding, destination policy, fair bounded queue and aggregate metrics.
-- `internal/adb`: hidden argument-based subprocesses, USB discovery, provisioning through stdin and exclusive mapping lease. Each session compares the installed base APK SHA-256 to the verified bundled file. A mismatch or unavailable hash requires installation, where Android enforces signing identity; matching a version string is never signature proof. It never invokes a Windows shell, overwrites existing mappings, force-stops packages or kills the shared ADB server.
+- `internal/adb`: argument-based subprocesses, USB discovery, provisioning through stdin and exclusive mapping lease. Each session compares the installed base APK SHA-256 to the verified bundled file. A mismatch or unavailable hash requires installation, where Android enforces signing identity; matching a version string is never signature proof. It never invokes a host shell, overwrites existing mappings, force-stops packages or kills the shared ADB server.
 - `internal/manager`: trusted devices, settings, one active session, cancellation and reconnect policy behind a small ADB Backend interface. Tests replace ADB but use real TLS clients.
 - `cmd/usb-relayd`: parent-owned newline JSON stdio commands/snapshots. No TCP/HTTP management API. Parent EOF and shutdown cancel sessions.
+- `cmd/usb-relay-cli`: foreground Linux and macOS entry point for device listing, reverse tethering, and saved pairings. It checks and stages the companion APK against the supplied SHA-256 before provisioning.
 - `desktop/UsbRelay`: WPF presentation, optional HKCU startup, NotifyIcon tray lifecycle, single-instance events and a child-manager adapter. Companion hashes are embedded in the desktop assembly and checked before execution/install.
 - `android/src`: shell-protected provisioning, public controls that ignore config extras, non-exportable Android Keystore client key and foreground VPN service.
 
-Desktop identity and settings are stored as DPAPI blobs in the current user's LocalAppData. Android config lives in private SharedPreferences; private key material stays in Keystore. Public fingerprints may be displayed; nonces, packet contents and destinations are not logged. Startup is per-user sign-in, opt-in, and rolls back the prior registry command if saving preferences fails.
+Windows stores identity and settings as DPAPI blobs in LocalAppData. The terminal app stores them as owner-only files in the [per-user configuration directory](INSTALLATION-CLI.md). Android config lives in private SharedPreferences; private key material stays in Keystore. Public fingerprints may be displayed; nonces, packet contents and destinations are not logged. Startup is per-user sign-in, opt-in, and rolls back the prior registry command if saving preferences fails.
 
 ## Resource and network policy
 

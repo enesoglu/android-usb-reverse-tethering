@@ -2,6 +2,8 @@
 
 This guide shares the computer's internet with the phone. It does not share the phone's mobile data with the computer. Keep the phone unlocked during the first connection.
 
+For Linux and macOS, see the [terminal installation guide](INSTALLATION-CLI.md).
+
 ## Before you start
 
 You need a Windows x64 computer with working internet, an Android 10+ phone, and a USB cable that carries data. A cable's charging wattage does not tell you its data speed. Windows 11 is the primary development platform; Android permissions and background behavior can vary by device manufacturer.
