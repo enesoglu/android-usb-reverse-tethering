@@ -15,13 +15,13 @@ import (
 )
 
 func TestMutualTLSAndNonce(t *testing.T) {
-	for _, scenario := range []string{"valid", "changed_phone", "wrong_nonce", "tls12"} {
+	for _, scenario := range []string{"valid", "changed_phone", "wrong_nonce", "changed_phone_wrong_nonce", "tls12"} {
 		t.Run(scenario, func(t *testing.T) {
 			host, _ := identity.New()
 			phone, _ := identity.New()
 			other, _ := identity.New()
 			expected := phone.Pin
-			if scenario == "changed_phone" {
+			if scenario == "changed_phone" || scenario == "changed_phone_wrong_nonce" {
 				expected = other.Pin
 			}
 			nonce := bytes.Repeat([]byte{42}, 32)
@@ -56,7 +56,7 @@ func TestMutualTLSAndNonce(t *testing.T) {
 				defer conn.Close()
 				conn.SetDeadline(time.Now().Add(2 * time.Second))
 				sent := append([]byte(nil), nonce...)
-				if scenario == "wrong_nonce" {
+				if scenario == "wrong_nonce" || scenario == "changed_phone_wrong_nonce" {
 					sent[0] ^= 1
 				}
 				conn.Write(append([]byte("URV2"), sent...))
@@ -91,8 +91,8 @@ func TestMutualTLSAndNonce(t *testing.T) {
 			}
 			select {
 			case err := <-ended:
-				if scenario == "changed_phone" && !errors.Is(err, ErrIdentityChanged) {
-					t.Fatalf("wrong mismatch error: %v", err)
+				if errors.Is(err, ErrIdentityChanged) != (scenario == "changed_phone") {
+					t.Fatalf("wrong mismatch result: %v", err)
 				}
 			case <-time.After(3 * time.Second):
 				t.Fatal("server did not stop")
