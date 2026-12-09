@@ -45,6 +45,10 @@ type Provision struct {
 	Background bool   `json:"background"`
 }
 
+// ErrForceStopped reports that Android marks the companion app as
+// force-stopped, so it must not be started in the background.
+var ErrForceStopped = errors.New("phone app was force-stopped; open it or connect manually")
+
 // Client discovers ADB and never invokes a host shell.
 type Client struct {
 	AppPackage string
@@ -163,7 +167,7 @@ func (c *Client) Prepare(ctx context.Context, device Device, config Provision, a
 			return nil, err
 		}
 		if regexp.MustCompile(`User 0:[^\n]*stopped=true`).MatchString(state) {
-			return nil, errors.New("phone app was force-stopped; open it or connect manually")
+			return nil, ErrForceStopped
 		}
 	}
 	verified := false
