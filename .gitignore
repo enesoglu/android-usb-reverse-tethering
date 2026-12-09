@@ -18,3 +18,4 @@ docs/desktop-plan.md
 .env
 .env.*
 vendor/
+*.private.json

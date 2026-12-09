@@ -14,7 +14,7 @@ text_ext={'.md','.go','.java','.cs','.xaml','.xml','.yml','.yaml','.ps1','.py','
 failures=[]
 for name in files:
     path=root/name
-    if any(part in {'.local','build','results','bin','obj','.git'} for part in Path(name).parts) or path.suffix.lower() in forbidden_ext:
+    if any(part in {'.local','build','results','bin','obj','.git'} for part in Path(name).parts) or path.suffix.lower() in forbidden_ext or path.name.endswith('.private.json'):
         failures.append('Private/generated file selected: '+name);continue
     if path.name in {'progress.md','desktop-plan.md'}:failures.append('Private work notes selected: '+name)
     if path.suffix.lower() not in text_ext or not path.is_file():continue
