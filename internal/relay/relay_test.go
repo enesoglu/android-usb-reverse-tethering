@@ -350,3 +350,33 @@ func TestInvalidNegotiatedMTU(t *testing.T) {
 		phone.Close()
 	}
 }
+
+func TestDNSFlowsUseShortIdleLimit(t *testing.T) {
+	if udpIdleLimit(53) != dnsIdleLimit || udpIdleLimit(443) != udpDefaultIdleLimit || dnsIdleLimit > 15*time.Second {
+		t.Fatal("UDP idle limits are not split by destination port")
+	}
+}
+
+func TestBridgeClosesIdleFlow(t *testing.T) {
+	phone, left := net.Pipe()
+	right, internet := net.Pipe()
+	defer phone.Close()
+	defer internet.Close()
+	const limit = 150 * time.Millisecond
+	done := make(chan struct{})
+	start := time.Now()
+	go func() { bridge(context.Background(), left, right, true, limit); close(done) }()
+	go phone.Write([]byte("query"))
+	reply := make([]byte, 16)
+	if n, err := internet.Read(reply); err != nil || string(reply[:n]) != "query" {
+		t.Fatalf("datagram not bridged: %q %v", reply[:n], err)
+	}
+	select {
+	case <-done:
+		if elapsed := time.Since(start); elapsed < limit {
+			t.Fatalf("flow closed after %v, before the %v idle limit", elapsed, limit)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("idle flow was not closed")
+	}
+}

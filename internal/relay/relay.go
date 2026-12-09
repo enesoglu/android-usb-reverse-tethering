@@ -277,7 +277,7 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 		request.Complete(false)
 		downstream := gonet.NewTCPConn(&queue, ep)
 		defer downstream.Close()
-		bridge(ctx, downstream, upstream, false)
+		bridge(ctx, downstream, upstream, false, tcpIdleLimit)
 	})
 	ipstack.SetTransportProtocolHandler(tcp.ProtocolNumber, tcpForwarder.HandlePacket)
 	udpForwarder := udp.NewForwarder(ipstack, func(request *udp.ForwarderRequest) bool {
@@ -297,6 +297,7 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 			return true
 		}
 		downstream := gonet.NewUDPConn(&queue, ep)
+		idleLimit := udpIdleLimit(id.LocalPort)
 		go func() {
 			defer release()
 			defer downstream.Close()
@@ -313,7 +314,7 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 					return
 				}
 			}
-			bridge(ctx, downstream, upstream, true)
+			bridge(ctx, downstream, upstream, true, idleLimit)
 		}()
 		return true
 	})
@@ -381,7 +382,26 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 	}
 }
 
-func bridge(parent context.Context, left, right net.Conn, datagram bool) {
+// Idle limits release flow slots, which TCP and UDP share. Android sends each
+// plain-DNS lookup from a new source port, so DNS flows must expire quickly or a
+// few lookups per second would exhaust the slots and refuse new TCP connections.
+const (
+	tcpIdleLimit        = 10 * time.Minute
+	udpDefaultIdleLimit = 90 * time.Second
+	dnsIdleLimit        = 10 * time.Second
+)
+
+func udpIdleLimit(port uint16) time.Duration {
+	if port == 53 {
+		return dnsIdleLimit
+	}
+	return udpDefaultIdleLimit
+}
+
+// bridge copies between left and right until either side fails or no data has
+// moved for idleLimit. The idle check runs at about a third of the limit, at
+// most every 10 seconds.
+func bridge(parent context.Context, left, right net.Conn, datagram bool, idleLimit time.Duration) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { left.Close(); right.Close() })
@@ -423,7 +443,7 @@ func bridge(parent context.Context, left, right net.Conn, datagram bool) {
 	}
 	go copyTo(left, right)
 	go copyTo(right, left)
-	timer := time.NewTicker(10 * time.Second)
+	timer := time.NewTicker(min(idleLimit/3, 10*time.Second))
 	defer timer.Stop()
 	for completed := 0; completed < 2; {
 		select {
@@ -433,10 +453,6 @@ func bridge(parent context.Context, left, right net.Conn, datagram bool) {
 				cancel()
 			}
 		case <-timer.C:
-			idleLimit := 10 * time.Minute
-			if datagram {
-				idleLimit = 90 * time.Second
-			}
 			if time.Since(origin)-time.Duration(last.Load()) > idleLimit {
 				cancel()
 			}
