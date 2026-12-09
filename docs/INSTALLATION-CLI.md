@@ -1,33 +1,47 @@
 # USB Relay on Linux and macOS
 
-The terminal app shares your computer's Internet connection with an Android 10+ phone over USB. It supports Linux on x86-64 and ARM64 and macOS on Intel and Apple silicon. The connection runs in the foreground. The Windows setup assistant, tray, and **Use phone internet** mode are available in the Windows desktop app.
+The terminal app shares your computer's internet connection with an Android 10+ phone over USB. Keep the terminal open while connected.
 
-## Prepare the computer and phone
+## Download and verify
 
-1. Install Go using the version in `go.mod`. Install [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) and put `adb` on `PATH`. On ARM64 Linux use your distribution's native ADB package if needed. USB access on Linux requires the device's udev rules and the appropriate group membership. [Android's USB setup guide](https://developer.android.com/studio/run/device.html#set-up).
-2. From [USB Relay releases](https://github.com/enesoglu/android-usb-reverse-tethering/releases), download the signed asset ending in `-android.apk` and its release's `SHA256SUMS.txt`. Use the APK for the version listed in `version.json` when available.
-3. Enable USB debugging on the phone, connect it with a data-capable cable, and approve the computer on the unlocked phone. Leave Android USB tethering off.
+Download the archive that matches your computer and the release's `SHA256SUMS.txt` from [GitHub Releases](https://github.com/enesoglu/android-usb-reverse-tethering/releases).
 
-## Build and connect
+| Computer | Archive suffix |
+| --- | --- |
+| Linux x86-64 | `-linux-x64-cli.tar.gz` |
+| Linux ARM64 | `-linux-arm64-cli.tar.gz` |
+| macOS Intel | `-macos-x64-cli.tar.gz` |
+| macOS Apple silicon | `-macos-arm64-cli.tar.gz` |
 
-From the source checkout, build the CLI and list ADB devices.
-
-```sh
-mkdir -p build
-go build -o build/usb-relay-cli ./cmd/usb-relay-cli
-./build/usb-relay-cli devices
-```
-
-Copy the first column of the chosen device as `SERIAL`. Use the hash listed for the APK in the release's checksum file. If your SDK is outside the usual search paths, add `-adb /absolute/path/to/adb` before the command.
+Run `sha256sum ARCHIVE.tar.gz` on Linux or `shasum -a 256 ARCHIVE.tar.gz` on macOS. Compare it to the entry for the archive in the release checksum file. Extract into a new directory.
 
 ```sh
-./build/usb-relay-cli -apk /path/to/USB-Relay-android.apk -sha256 EXPECTED_HASH -remember connect SERIAL
+mkdir usb-relay
+tar -xzf ARCHIVE.tar.gz -C usb-relay
+cd usb-relay
 ```
 
-On Android, tap **Connect securely** if prompted and approve the system VPN request. Keep the terminal open. Press Ctrl+C to disconnect and release the USB mapping.
+The package contains `usb-relay-cli`, the signed Android APK, and an internal checksum file. Go is only required to build from source. The macOS executable is not Apple-notarized. If macOS blocks it, check the downloaded archive against the official release checksum and follow [Apple's guidance](https://support.apple.com/en-us/102445).
 
-Use `-remember` to save the phone's authenticated identity and allow it to reconnect on USB reattach while the process is running. For a one-time pairing, omit `-remember`. To clear a saved pairing, stop the running command and run `./build/usb-relay-cli forget SERIAL`. If the phone's key changes, verify the phone before clearing the saved pairing.
+## Connect
 
-For a locally built development APK, add `-dev` before the command and provide its SHA-256. Development pairings use a separate directory. By default, the CLI stores identity and pairings in `$XDG_CONFIG_HOME/usb-relay` or `~/.config/usb-relay` on Linux and `~/Library/Application Support/usb-relay` on macOS. These files rely on owner-only filesystem permissions. To override the location, pass `-data` with an absolute path to a private directory on a local filesystem.
+1. Install [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) and put `adb` on `PATH`. On Linux, install the distribution's native ADB package if needed and set up its USB permissions. [Android USB setup guide](https://developer.android.com/studio/run/device.html#set-up).
+2. Enable USB debugging on the phone. Connect it using a data cable and approve the computer on the unlocked phone. Leave Android USB tethering off.
+3. Run `./usb-relay-cli devices` and use the first column of the chosen device as `SERIAL`.
 
-See [USB debugging safety](../README.md#usb-debugging-safety) and the [security model](security.md).
+```sh
+APK_SHA256=$(awk '$2 == "usb-transfer-lab.apk" {print $1}' SHA256SUMS.txt)
+./usb-relay-cli -apk usb-transfer-lab.apk -sha256 "$APK_SHA256" -remember connect SERIAL
+```
+
+On Android, tap **Connect securely** if prompted and approve the system VPN request. Press Ctrl+C in the terminal to disconnect and release the USB mapping.
+
+Use `-remember` to save the phone's authenticated identity and enable reconnection while the process is running. Omit it for a one-time pairing. To remove a saved pairing, stop the connection and run `./usb-relay-cli forget SERIAL`. If the phone's key changes, verify the phone before forgetting it. Add `-adb /absolute/path/to/adb` before the command to select an SDK installation directly.
+
+## Build from source
+
+Install the Go version in `go.mod` and run `go build -o build/usb-relay-cli ./cmd/usb-relay-cli`. Use the matching signed APK and the SHA-256 listed for that APK in the release checksum file. For a development APK, add `-dev` before the command and use the development APK's checksum.
+
+The CLI stores identity and pairings in `$XDG_CONFIG_HOME/usb-relay` or `~/.config/usb-relay` on Linux and `~/Library/Application Support/usb-relay` on macOS. The files are restricted to the current user. Development files use a separate directory. To override it, pass `-data` with an absolute path to a private directory on a local filesystem.
+
+See [USB debugging safety](https://github.com/enesoglu/android-usb-reverse-tethering#usb-debugging-safety) and the [security model](https://github.com/enesoglu/android-usb-reverse-tethering/blob/main/docs/security.md).

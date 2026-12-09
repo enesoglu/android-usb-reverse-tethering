@@ -2,7 +2,7 @@
 
 **Share your computer's internet connection with an Android phone over USB. No root or Wi-Fi hotspot required.**
 
-[Project website](https://projects.enesoglu.com/android-usb-reverse-tethering/) · [Download the Windows app](https://github.com/enesoglu/android-usb-reverse-tethering/releases) · [Windows installation](docs/INSTALLATION.md) · [Linux and macOS installation](docs/INSTALLATION-CLI.md) · [Troubleshooting](docs/INSTALLATION.md#troubleshooting) · [Security](SECURITY.md) · [GPLv3 license](LICENSE)
+[Project website](https://projects.enesoglu.com/android-usb-reverse-tethering/) · [Download USB Relay](https://github.com/enesoglu/android-usb-reverse-tethering/releases) · [Windows installation](docs/INSTALLATION.md) · [Linux and macOS installation](docs/INSTALLATION-CLI.md) · [Troubleshooting](docs/INSTALLATION.md#troubleshooting) · [Security](SECURITY.md) · [GPLv3 license](LICENSE)
 
 [![CI](https://github.com/enesoglu/android-usb-reverse-tethering/actions/workflows/ci.yml/badge.svg)](https://github.com/enesoglu/android-usb-reverse-tethering/actions/workflows/ci.yml)
 ![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue.svg)
@@ -11,10 +11,20 @@
 
 USB Relay is a free, open-source **reverse tethering** app: use your computer's Ethernet or Wi-Fi internet on your Android phone through a data-capable USB cable. It is useful for **internet over USB**, **PC-to-Android internet sharing**, and **Ethernet-to-Android connectivity** when the phone's Wi-Fi is unavailable or unreliable.
 
-> **Public alpha:** the latest release improves USB transport efficiency and startup behavior. Throughput depends on the negotiated USB link, device scheduling and network conditions; a minimum speed or broad device compatibility is not guaranteed. [Current limitations](docs/verification.md).
+> **Public alpha:** download the Windows desktop app or the Linux and macOS terminal app. Throughput depends on the negotiated USB link, device scheduling and network conditions; a minimum speed or broad device compatibility is not guaranteed. [Current limitations](docs/verification.md).
 
 ![Windows to Android USB reverse tethering GUI with paired phones and connection controls](docs/images/desktop-preview.png)
 *Interface preview with sample device and traffic data; the displayed rates are not benchmark claims.*
+
+## Download USB Relay
+
+| Computer | Release asset | Setup |
+| --- | --- | --- |
+| Windows x64 | **Setup.exe** or **Portable.zip** | [Windows guide](docs/INSTALLATION.md) |
+| Linux x86-64 or ARM64 | **linux-x64-cli.tar.gz** or **linux-arm64-cli.tar.gz** | [Terminal guide](docs/INSTALLATION-CLI.md) |
+| macOS Intel or Apple silicon | **macos-x64-cli.tar.gz** or **macos-arm64-cli.tar.gz** | [Terminal guide](docs/INSTALLATION-CLI.md) |
+
+Get the package and its checksum file from [GitHub Releases](https://github.com/enesoglu/android-usb-reverse-tethering/releases). Each platform package includes the signed Android companion. Linux and macOS require ADB on the computer.
 
 ## Download and connect on Windows
 
@@ -101,7 +111,7 @@ If you are looking for a **gnirehtet GUI** or a **Tetrd alternative**, this is a
 
 ## Requirements and current limits
 
-- Windows x64; tested on Windows 11. Windows 10 is not part of the verified device matrix. Linux and macOS have a [source-built terminal app](docs/INSTALLATION-CLI.md) for x86-64 and ARM64. The phone companion requires Android.
+- Windows x64; tested on Windows 11. Windows 10 is not part of the verified device matrix. Linux and macOS have a [terminal app](docs/INSTALLATION-CLI.md) for x86-64 and ARM64. The phone companion requires Android.
 - Android 10 or newer, a data-capable cable, and USB-debugging authorization. Some Windows devices need an official OEM ADB driver.
 - One active phone. On Windows backends without USB device-path reporting, connect only one Android USB device to avoid ambiguous selection.
 - IPv4 TCP and UDP. General IPv6 forwarding and ICMP/ping are not implemented.
