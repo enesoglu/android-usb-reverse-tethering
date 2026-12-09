@@ -21,12 +21,14 @@ import java.io.DataOutputStream;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.util.concurrent.atomic.AtomicLong;
 
 /** Owns the user-approved VPN and a protected, authenticated USB loopback tunnel. */
 public final class UsbVpnService extends VpnService {
+    private static final int TCP_QUICKACK = 12; // Linux UAPI, missing from Android's public OsConstants.
     private static final int NOTICE = 42;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Session current;
@@ -107,6 +109,11 @@ public final class UsbVpnService extends VpnService {
             session.phase = "connect";
             socket.connect(new InetSocketAddress("127.0.0.1", session.config.port), 10000);
             socket.setTcpNoDelay(true);
+            try {
+                session.quickAckSocket = ParcelFileDescriptor.fromSocket(socket);
+            } catch (UncheckedIOException ignored) {
+                // Continue with the platform TCP defaults if the descriptor cannot be duplicated.
+            }
             socket.setSoTimeout(10000);
             session.phase="tls";
             socket=TunnelTLS.connect(socket,session.config);session.socket=socket;
@@ -143,7 +150,16 @@ public final class UsbVpnService extends VpnService {
                 }
             });
             byte[] packet = new byte[session.mtu];
+            boolean quickAck = session.quickAckSocket != null;
             while (!session.closed) {
+                if (quickAck && networkInput.available() == 0) {
+                    try {
+                        // Linux may restore delayed ACKs between reads. Small ADB replies then wait behind an ACK.
+                        Os.setsockoptInt(session.quickAckSocket.getFileDescriptor(), OsConstants.IPPROTO_TCP, TCP_QUICKACK, 1);
+                    } catch (ErrnoException ignored) {
+                        quickAck = false;
+                    }
+                }
                 int size = networkInput.readUnsignedShort();
                 if (size < 20 || size > packet.length) throw new IOException("invalid relay frame size");
                 networkInput.readFully(packet, 0, size);
@@ -224,6 +240,7 @@ public final class UsbVpnService extends VpnService {
         volatile String phase = "starting";
         volatile int mtu=1500;
         volatile Socket socket;
+        volatile ParcelFileDescriptor quickAckSocket;
         volatile ParcelFileDescriptor tun;
         volatile FileInputStream input;
         volatile FileOutputStream output;
@@ -235,7 +252,7 @@ public final class UsbVpnService extends VpnService {
         void userStop(){try{synchronized(writeLock){if(networkOutput!=null){networkOutput.writeShort(0);networkOutput.writeByte(1);networkOutput.flush();}}}catch(IOException ignored){}}
         synchronized void close() {
             closed = true;
-            quiet(socket); quiet(input); quiet(output); quiet(tun);
+            quiet(quickAckSocket); quiet(socket); quiet(input); quiet(output); quiet(tun);
         }
         private void quiet(Closeable resource) { if (resource != null) { try { resource.close(); } catch (IOException ignored) { } } }
     }
