@@ -2,11 +2,11 @@
 
 ## Scope and trust
 
-Protect the USB data stream from unauthenticated local peers, prevent ordinary Android apps from redirecting the tunnel, prevent automatic trust of new or changed phone identities, and bound resource usage. The trusted computing base includes Windows and the logged-in user, Android and its Keystore, the Google ADB executable and its authorized host key, the bundled application binaries, Go TLS, Android TLS and gVisor.
+Protect the USB data stream from unauthenticated local peers, prevent ordinary Android apps from redirecting the tunnel, prevent automatic trust of new or changed phone identities, and bound resource usage. The trusted computing base includes the host operating system and the logged-in user, Android and its Keystore, the Google ADB executable and its authorized host key, the bundled application binaries, Go TLS, Android TLS and gVisor.
 
 Initial pairing is trust-on-first-use over an already-authorized ADB link to a physically selected USB phone. This does not defend against a compromised authorized computer or malicious replacement binaries. ADB grants broad device debugging access: enable it only for trusted computers. Keep remote/wireless debugging off when unused. The app refuses non-USB device paths for pairing.
 
-The PC can observe traffic that is not independently end-to-end encrypted. This app does not replace application HTTPS, provide Internet anonymity or prevent an administrator/root attacker from controlling an endpoint. DPAPI is user-scoped at rest; it does not isolate secrets from malware running as the same Windows user. Keystore prevents exporting a key through its API but cannot make a compromised app incapable of requesting signatures. Hardware-backed storage is not asserted without device inspection.
+The PC can observe traffic that is not independently end-to-end encrypted. This app does not replace application HTTPS, provide Internet anonymity or prevent an administrator/root attacker from controlling an endpoint. The Windows app uses user-scoped DPAPI. The Linux and macOS CLI keeps identity and pairing records as unencrypted files in an owner-only directory. Both models trust processes running as the same user. Keystore prevents exporting a key through its API but cannot make a compromised app incapable of requesting signatures. Hardware-backed storage is not asserted without device inspection.
 
 ## Implemented controls
 
@@ -14,7 +14,7 @@ The PC can observe traffic that is not independently end-to-end encrypted. This 
 | --- | --- | --- |
 | Tunnel endpoint | TLS 1.3, required client identity, exact saved SPKI, ALPN | Real host TLS positive and negative tests |
 | First enrollment | Manual selection, fresh 256-bit nonce, persistence only after authentication | Wrong nonce and failed persistence tests |
-| Persistent trust | User DPAPI integrity, atomic files, no silent identity reset | Roundtrip/tamper/missing-key tests |
+| Persistent trust | Windows DPAPI or owner-only Linux and macOS storage, atomic files, no silent identity reset | Roundtrip, permission, and missing-key tests |
 | Android configuration | DUMP-protected component, launcher ignores config extras | Ordinary-UID permission probe coverage on Android |
 | Phone identity | P-256 non-exportable Android Keystore key | Actual Go/Android TLS and synthetic non-exportable-key signing passed |
 | Executable discovery | Absolute ADB paths only; rejected current-directory/PATH ErrDot and relative SDK candidates | Search-path hijack regression test |
@@ -22,7 +22,7 @@ The PC can observe traffic that is not independently end-to-end encrypted. This 
 | Network destinations | Deny PC-local/link-local/private LAN by default | Destination policy tests; explicit diagnostic port allowlist |
 | Congestion | Bounded per-flow/global queue, stale UDP drop, flow cap, deadlines | Queue cap/fairness/staleness tests; sustained device load pending |
 | Cleanup/reconnect | Scoped mapping lease, cancellation, stop suppression, key mismatch lockout | Manager tests plus actual cable detach/reconnect and application restart passed |
-| Companion tampering | Embedded asset hashes; exact installed APK hash checked on every session; changed APKs go through Android signature enforcement | Changed-file rejection, actual signed device update and exact-file comparison |
+| Companion tampering | Embedded Windows hashes or an explicit CLI checksum verify the local APK. The installed APK hash is checked on every session, and changed APKs go through Android signature enforcement | Changed-file rejection, actual signed device update and exact-file comparison |
 | Startup | Opt-in HKCU sign-in command with quoted path, rollback | Temporary registry-value self-test |
 
 No traffic content, destination addresses, raw ADB output, tokens or private key material is included in normal diagnostics. UI device names/serials and public fingerprints are local pairing metadata. Reports use synthetic traffic. The nonce is not a Windows process argument; it travels over stdin into the authorized device shell and is necessarily accessible to that trusted shell.

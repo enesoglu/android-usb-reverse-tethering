@@ -4,7 +4,7 @@ USB Relay has no accounts, advertising, analytics or cloud traffic relay. It rou
 
 ## Local data
 
-Windows stores its identity, trusted-phone metadata and preferences under the app's Local AppData directory. Identity and pairing files use current-user DPAPI. Android stores connection configuration privately and a non-exportable client key in Keystore. Device names, public fingerprints and aggregate traffic counters may appear locally. Normal diagnostics omit traffic contents, destination addresses and session secrets.
+Windows stores its identity, trusted-phone metadata and preferences under the app's Local AppData directory. Identity and pairing files use current-user DPAPI. Linux and macOS store the same data in owner-only files in the [per-user configuration directory](docs/INSTALLATION-CLI.md). Android stores connection configuration privately and a non-exportable client key in Keystore. Device names, public fingerprints and aggregate traffic counters may appear locally. Normal diagnostics omit traffic contents, destination addresses and session secrets.
 
 ## Network access
 
@@ -16,4 +16,4 @@ Uninstalling the Windows program preserves encrypted pairing data for reinstall 
 
 ## Sharing reports
 
-Issue reports and attachments are public unless submitted through GitHub's private vulnerability reporting. Redact personal information and never upload private keys, DPAPI blobs, APK-signing keystores, raw traffic or browsing data.
+Issue reports and attachments are public unless submitted through GitHub's private vulnerability reporting. Redact personal information and never upload private keys, desktop identity or pairing files, APK-signing keystores, raw traffic or browsing data.

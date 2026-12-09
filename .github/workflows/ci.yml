@@ -63,3 +63,21 @@ jobs:
           path: .local/desktop-preview.*
           include-hidden-files: true
           retention-days: 7
+  linux-macos-checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Test and build the USB Relay CLI
+        run: |
+          go test ./... -count=1 -timeout=90s
+          go build -o "$RUNNER_TEMP/usb-relay-cli" ./cmd/usb-relay-cli
+          "$RUNNER_TEMP/usb-relay-cli" -h

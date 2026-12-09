@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"runtime"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -30,6 +31,7 @@ import (
 // MTU is the largest negotiated packet; v2 clients retain their 1500-byte limit.
 const MTU = 9000
 const legacyMTU = 1500
+const udpBufferSize = 65535
 const Magic = "URV1"
 
 // ErrPeerDisconnected marks an explicit user stop, which must suppress auto-reconnect.
@@ -304,6 +306,13 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 				return
 			}
 			defer upstream.Close()
+			// macOS limits UDP datagrams to the socket's send buffer, which defaults to 9 KiB.
+			if runtime.GOOS == "darwin" {
+				if err := upstream.(*net.UDPConn).SetWriteBuffer(udpBufferSize); err != nil {
+					metrics.DialFailures.Add(1)
+					return
+				}
+			}
 			bridge(ctx, downstream, upstream, true)
 		}()
 		return true
@@ -384,7 +393,7 @@ func bridge(parent context.Context, left, right net.Conn, datagram bool) {
 	copyTo := func(dst, src net.Conn) {
 		size := 32 * 1024
 		if datagram {
-			size = 65535
+			size = udpBufferSize
 		}
 		data := make([]byte, size)
 		for {
