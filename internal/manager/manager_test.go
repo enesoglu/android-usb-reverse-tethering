@@ -109,11 +109,18 @@ func (f *fakeADB) Prepare(ctx context.Context, d adb.Device, p adb.Provision, au
 }
 func (f *fakeADB) set(devices ...adb.Device) { f.mu.Lock(); f.devices = devices; f.mu.Unlock() }
 func (f *fakeADB) count() int                { f.mu.Lock(); defer f.mu.Unlock(); return f.calls }
-func (f *fakeADB) userStop() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.client != nil {
-		f.client.Write([]byte{0, 0, 1})
+func (f *fakeADB) userStop(t *testing.T) {
+	t.Helper()
+	// The manager can report connected before the peer receives its reply.
+	var client *tls.Conn
+	waitFor(t, func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		client = f.client
+		return client != nil
+	})
+	if _, err := client.Write([]byte{0, 0, 1}); err != nil {
+		t.Fatalf("phone could not send the disconnect frame: %v", err)
 	}
 }
 func waitFor(t *testing.T, condition func() bool) {
@@ -188,7 +195,7 @@ func TestPhoneDisconnectSuppressesReconnect(t *testing.T) {
 	m, f, ctx := fixture(t, true)
 	m.poll(ctx)
 	waitFor(t, func() bool { return m.Snapshot().State == "connected" })
-	f.userStop()
+	f.userStop(t)
 	waitFor(t, func() bool { return m.Snapshot().Serial == "" })
 	m.poll(ctx)
 	if f.count() != 1 {

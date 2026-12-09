@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0-alpha.1
+## 0.5.0-alpha.2
 
 - Add downloadable Linux and macOS terminal bundles for x86-64 and ARM64, with the signed Android companion and SHA-256 checksums.
 - Add foreground sessions, saved phone identities, and USB reconnect on Linux and macOS.
@@ -8,6 +8,7 @@
 - Remember USB sharing separately for each phone. A previously used phone can resume sharing when it returns without blocking other phones.
 - Harden tunnel startup, Android service shutdown and installer updates.
 - Preserve large IPv4 UDP datagrams on macOS and validate both new platforms in CI.
+- Make the VPN disconnect regression test wait for the phone to receive the tunnel response.
 
 ## 0.4.0-alpha.1
 
