@@ -313,7 +313,7 @@ func (m *Manager) start(device adb.Device, remember, automatic bool) {
 				m.state = "error"
 				m.message = err.Error()
 			}
-			if automatic && err.Error() == "phone app was force-stopped; open it or connect manually" {
+			if automatic && errors.Is(err, adb.ErrForceStopped) {
 				m.suppressed[device.Serial] = true
 				m.state = "approval_required"
 				m.message = err.Error()
