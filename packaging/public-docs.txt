@@ -1,4 +1,5 @@
 docs/INSTALLATION.md
+docs/INSTALLATION-CLI.md
 docs/START-HERE.html
 docs/security.md
 docs/verification.md

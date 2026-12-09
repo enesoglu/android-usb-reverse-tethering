@@ -1,3 +1,5 @@
+//go:build windows
+
 // USB Relay desktop daemon uses private parent-owned stdio for control.
 package main
 
@@ -66,7 +68,7 @@ func main() {
 		return
 	}
 	config := manager.DefaultConfig()
-	path := filepath.Join(*data, "settings.dpapi")
+	path := filepath.Join(*data, "settings"+private.Extension)
 	if err := private.Load(path, &config); err != nil && !errors.Is(err, os.ErrNotExist) {
 		fail("Protected settings could not be unlocked. No pairing was reset.")
 		return

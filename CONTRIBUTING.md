@@ -15,6 +15,8 @@ Exit the app before rebuilding its bundle. The development APK uses a locally ge
 
 `check.ps1` covers Go tests/vet, Python delivery validation, 4,376 Java framing cases, Android reconnect policy, signed APK compilation, WPF formatting/build, tray/restore/startup behavior, companion tampering, and safe SDK-archive extraction. Use `go test -race ./...` with a C compiler for concurrency checks. Actual Android VPN consent, OEM policies, cable reconnect and real throughput still require a phone; compilation is not evidence those cases passed.
 
+On Linux and macOS, run `go test ./...` and see the [terminal build and setup guide](docs/INSTALLATION-CLI.md). CI builds and tests the terminal app on x86-64 and ARM64 for both operating systems.
+
 ## Change expectations
 
 Keep changes small, explain the user-visible problem and test the behavior at the appropriate boundary. Keep network/packet logic, ADB device policy, persistent trust and UI independent. Validate failures as well as successful pairing. Use synthetic payloads for benchmarks and require receiver counts and hashes before reporting goodput.

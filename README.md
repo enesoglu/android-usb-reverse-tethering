@@ -1,8 +1,8 @@
-# USB Relay — Android USB Reverse Tethering for Windows
+# USB Relay — Android USB Reverse Tethering
 
-**Share your Windows PC's internet connection with an Android phone over USB. No root or Wi-Fi hotspot required.**
+**Share your computer's internet connection with an Android phone over USB. No root or Wi-Fi hotspot required.**
 
-[Project website](https://projects.enesoglu.com/android-usb-reverse-tethering/) · [Download the Windows app](https://github.com/enesoglu/android-usb-reverse-tethering/releases) · [Step-by-step installation](docs/INSTALLATION.md) · [Troubleshooting](docs/INSTALLATION.md#troubleshooting) · [Security](SECURITY.md) · [GPLv3 license](LICENSE)
+[Project website](https://projects.enesoglu.com/android-usb-reverse-tethering/) · [Download the Windows app](https://github.com/enesoglu/android-usb-reverse-tethering/releases) · [Windows installation](docs/INSTALLATION.md) · [Linux and macOS installation](docs/INSTALLATION-CLI.md) · [Troubleshooting](docs/INSTALLATION.md#troubleshooting) · [Security](SECURITY.md) · [GPLv3 license](LICENSE)
 
 [![CI](https://github.com/enesoglu/android-usb-reverse-tethering/actions/workflows/ci.yml/badge.svg)](https://github.com/enesoglu/android-usb-reverse-tethering/actions/workflows/ci.yml)
 ![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue.svg)
@@ -16,7 +16,7 @@ USB Relay is a free, open-source **reverse tethering** app: use your computer's 
 ![Windows to Android USB reverse tethering GUI with paired phones and connection controls](docs/images/desktop-preview.png)
 *Interface preview with sample device and traffic data; the displayed rates are not benchmark claims.*
 
-## Download and connect
+## Download and connect on Windows
 
 1. Open [Releases](https://github.com/enesoglu/android-usb-reverse-tethering/releases) and download the **Windows x64 Setup.exe**. Use the portable ZIP if you prefer not to install.
 2. Run setup, then open **USB Relay**. The Windows runtime is included; you do not need Android Studio, Java, Python, Go, or a separate .NET installation.
@@ -92,7 +92,7 @@ This feature comparison uses upstream documentation, checked on 2026-11-16. It i
 | Windows desktop | Native GUI | Official CLI | Desktop application | Windows support under research |
 | Initial setup | Guided; Android USB/VPN approvals | ADB and command/script | Desktop + Android setup | Console / system networking setup |
 | USB debugging | Required | Required | Required on Windows | Not required |
-| Platform focus | Windows x64 | Windows, Linux, macOS | Windows, Linux, macOS | Linux, macOS |
+| Platform focus | Windows x64 GUI; Linux and macOS CLI | Windows, Linux, macOS | Windows, Linux, macOS | Linux, macOS |
 | Current caution | Public alpha; limited device testing | Upstream says not actively maintained | Commercial terms apply | Check upstream platform requirements |
 
 Sources: [Gnirehtet README](https://github.com/Genymobile/gnirehtet), [Tetrd developer listing](https://play.google.com/store/apps/details?id=com.robskie.tether&hl=en), [SimpleRT README](https://github.com/robinpaulson/SimpleRT). Android security approvals mean none should be advertised as permission-free one-click setup.
@@ -101,7 +101,7 @@ If you are looking for a **gnirehtet GUI** or a **Tetrd alternative**, this is a
 
 ## Requirements and current limits
 
-- Windows x64; tested on Windows 11. Windows 10 is not part of the verified device matrix. ARM64-native, Linux, macOS, and iPhone builds are not provided.
+- Windows x64; tested on Windows 11. Windows 10 is not part of the verified device matrix. Linux and macOS have a [source-built terminal app](docs/INSTALLATION-CLI.md) for x86-64 and ARM64. The phone companion requires Android.
 - Android 10 or newer, a data-capable cable, and USB-debugging authorization. Some Windows devices need an official OEM ADB driver.
 - One active phone. On Windows backends without USB device-path reporting, connect only one Android USB device to avoid ambiguous selection.
 - IPv4 TCP and UDP. General IPv6 forwarding and ICMP/ping are not implemented.
@@ -113,7 +113,7 @@ The app installs no network adapter, changes no Windows routing or Internet Conn
 
 ## Security and privacy
 
-The USB tunnel uses TLS 1.3, pinned public keys, and a fresh session nonce. Windows protects identity and pairing files with current-user DPAPI; Android keeps its client key in Keystore. PC-local and private-network destinations are blocked by default. The app has no telemetry, accounts, cloud relay, or advertising.
+The USB tunnel uses TLS 1.3, pinned public keys, and a fresh session nonce. Windows protects identity and pairing files with current-user DPAPI. Linux and macOS use owner-only filesystem permissions. Android keeps its client key in Keystore. PC-local and private-network destinations are blocked by default. The app has no telemetry, accounts, cloud relay, or advertising.
 
 This is **not an anonymity VPN**: phone traffic leaves through the computer's internet connection. Android may fall back to Wi-Fi or mobile data after disconnection unless you configure and verify its **Always-on VPN / Block connections without VPN** policy. No independent audit or certification is claimed. See the [threat model](docs/security.md), [privacy notes](PRIVACY.md), and [security reporting policy](SECURITY.md).
 
