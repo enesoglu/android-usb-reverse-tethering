@@ -135,7 +135,8 @@ public sealed class Backend : IAsyncDisposable
             try
             {
                 // Share the lock with Send so the shutdown line cannot interleave with a command being written.
-                if (!await write.WaitAsync(TimeSpan.FromSeconds(2))) throw new TimeoutException("write lock busy");
+                if (!await write.WaitAsync(TimeSpan.FromSeconds(2)))
+                    throw new TimeoutException("write lock busy");
                 try
                 {
                     await process.StandardInput.WriteLineAsync("{\"method\":\"shutdown\"}");
