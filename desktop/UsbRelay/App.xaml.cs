@@ -36,22 +36,29 @@ public partial class App : System.Windows.Application
         if (!owns)
         {
             string action = e.Args.Contains("--disconnect") ? ".Disconnect" : e.Args.Contains("--exit") ? ".Exit" : ".Show";
+            bool waitForExit = action == ".Exit" && e.Args.Contains("--wait");
+            int exitCode = 0;
             try
             {
-                using var wake = EventWaitHandle.OpenExisting(scope + action);
+                // Keep an early exit signal alive until the primary registers its handler.
+                using var wake = action == ".Exit"
+                    ? new EventWaitHandle(false, EventResetMode.AutoReset, scope + action)
+                    : EventWaitHandle.OpenExisting(scope + action);
                 wake.Set();
-                if (action == ".Exit" && e.Args.Contains("--wait"))
+                if (waitForExit)
                 {
                     try
                     {
                         if (mutex.WaitOne(TimeSpan.FromSeconds(20)))
                             mutex.ReleaseMutex();
+                        else
+                            exitCode = 1;
                     }
                     catch (AbandonedMutexException) { mutex.ReleaseMutex(); }
                 }
             }
-            catch (Exception) { }
-            Shutdown();
+            catch (Exception) { if (waitForExit) exitCode = 1; }
+            Shutdown(exitCode);
             return;
         }
         if (e.Args.Contains("--disconnect") || e.Args.Contains("--exit"))
@@ -149,12 +156,7 @@ public partial class App : System.Windows.Application
         show?.Dispose();
         disconnectEvent?.Dispose();
         exitEvent?.Dispose();
-        try
-        {
-            mutex?.ReleaseMutex();
-        }
-        catch (ApplicationException) { }
-        mutex?.Dispose();
+        // The waiting helper acquires the mutex when this UI thread exits.
         window?.Close();
         Shutdown();
     }

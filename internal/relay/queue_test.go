@@ -205,3 +205,29 @@ func TestQueueBoundsBytesAndReservesUDPHeadroom(t *testing.T) {
 		t.Fatal("close leaked queued bytes")
 	}
 }
+
+func TestUDPPacketReserveSurvivesSmallTCPBurst(t *testing.T) {
+	q := newFairQueue(&Metrics{})
+	defer q.close()
+	first := queuePacket(1000, false)
+	second := queuePacket(1001, false)
+	datagram := queuePacket(1002, true)
+	defer first.DecRef()
+	defer second.DecRef()
+	defer datagram.DecRef()
+
+	for i := 0; i < 768; i++ {
+		q.push(first)
+	}
+	for i := 0; i < 192; i++ {
+		if !q.push(second) {
+			t.Fatal("TCP packet rejected before reaching the reserve")
+		}
+	}
+	if q.push(second) {
+		t.Fatal("TCP packet admitted into the UDP reserve")
+	}
+	if !q.push(datagram) {
+		t.Fatalf("small UDP packet rejected despite TCP byte headroom: packets=%d bytes=%d", q.count, q.bytes)
+	}
+}

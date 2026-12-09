@@ -53,7 +53,7 @@ var Code: Integer;
 begin
   Result := '';
   if FileExists(ExpandConstant('{app}\UsbRelay.exe')) then
-    if not Exec(ExpandConstant('{app}\UsbRelay.exe'), '--exit --wait', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    if not Exec(ExpandConstant('{app}\UsbRelay.exe'), '--exit --wait', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
       Result := 'Please exit USB Relay from its tray menu and try again.';
 end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

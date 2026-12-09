@@ -76,6 +76,7 @@ func (m *Manager) startPhoneSharing(serial string) {
 		return
 	}
 	m.config = next
+	m.resumeSerial = ""
 	m.state = "switching"
 	m.message = "Switching Windows to the phone's USB connection"
 	active := m.active
@@ -222,6 +223,7 @@ func (m *Manager) clearPhoneSharingLocked(sharing *phoneSharing, resume bool, me
 	m.message = message
 	if resume {
 		m.resumeSerial = sharing.Serial
+		m.resumeUntil = time.Now().Add(30 * time.Second)
 		delete(m.suppressed, sharing.Serial)
 		delete(m.retry, sharing.Serial)
 	}

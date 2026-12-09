@@ -39,9 +39,6 @@ func Serve(ctx context.Context, conn net.Conn, host identity.Identity, expected 
 			return errors.New("phone certificate is not currently valid")
 		}
 		peer = identity.Fingerprint(cert)
-		if expected != "" && subtle.ConstantTimeCompare([]byte(peer), []byte(expected)) != 1 {
-			return ErrIdentityChanged
-		}
 		return nil
 	}
 	tunnel := tls.Server(conn, config)
@@ -53,5 +50,10 @@ func Serve(ctx context.Context, conn net.Conn, host identity.Identity, expected 
 	if tunnel.ConnectionState().NegotiatedProtocol != "usb-relay/2" {
 		return errors.New("unsupported tunnel protocol")
 	}
-	return relay.ServeWithPolicy(ctx, tunnel, nonce, metrics, policy, func() error { return paired(peer) })
+	return relay.ServeWithPolicy(ctx, tunnel, nonce, metrics, policy, func() error {
+		if expected != "" && subtle.ConstantTimeCompare([]byte(peer), []byte(expected)) != 1 {
+			return ErrIdentityChanged
+		}
+		return paired(peer)
+	})
 }
