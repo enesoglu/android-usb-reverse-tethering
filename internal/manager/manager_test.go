@@ -341,7 +341,7 @@ func TestPhoneSharingWaitsForTunnelCleanupAndBlocksReconnect(t *testing.T) {
 		t.Fatal("USB re-enumeration restarted the reverse tunnel during the switch")
 	}
 	close(apply)
-	waitFor(t, func() bool { s := m.Snapshot(); return s.PhoneSharing && !s.PhoneSwitching })
+	waitFor(t, func() bool { s := m.Snapshot(); return showsPhoneSharing(s, "synthetic-phone") && !s.PhoneSwitching })
 	m.poll(ctx)
 	if f.count() != 1 || m.Connect("synthetic-phone", true) == nil {
 		t.Fatal("reverse tunneling resumed while the phone was sharing")
@@ -351,10 +351,10 @@ func TestPhoneSharingWaitsForTunnelCleanupAndBlocksReconnect(t *testing.T) {
 	if err := m.SetSettings(settings); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.UsePCInternet(); err != nil {
+	if err := m.UsePCInternet("synthetic-phone"); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, func() bool { s := m.Snapshot(); return !s.PhoneSharing && !s.PhoneSwitching })
+	waitFor(t, func() bool { s := m.Snapshot(); return !showsPhoneSharing(s, "synthetic-phone") && !s.PhoneSwitching })
 	m.poll(ctx)
 	waitFor(t, func() bool { return m.Snapshot().State == "connected" && f.count() == 2 })
 	state, _ := f.USBState(ctx, "synthetic-phone")
@@ -366,16 +366,16 @@ func TestPhoneSharingWaitsForTunnelCleanupAndBlocksReconnect(t *testing.T) {
 func TestReverseResumeRetainsSelectionAcrossUSBGap(t *testing.T) {
 	m, backend, ctx := fixture(t, true)
 	m.config.Settings.AutoConnect = false
-	m.config.PhoneSharing = &phoneSharing{Serial: "synthetic-phone", RestoreFunction: "mtp"}
+	m.config.PhoneShares = map[string]string{"synthetic-phone": "mtp"}
 	backend.usbState = "rndis,adb"
 	m.poll(ctx)
 
-	if err := m.UsePCInternet(); err != nil {
+	if err := m.UsePCInternet("synthetic-phone"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool {
 		snapshot := m.Snapshot()
-		return !snapshot.PhoneSharing && !snapshot.PhoneSwitching
+		return !showsPhoneSharing(snapshot, "synthetic-phone") && !snapshot.PhoneSwitching
 	})
 	if m.resumeSerial != "synthetic-phone" {
 		t.Fatal("explicit direction change did not schedule a reverse connection")
@@ -391,7 +391,7 @@ func TestReverseResumeRetainsSelectionAcrossUSBGap(t *testing.T) {
 	}
 }
 
-func TestRestoredSharingMarkerReconcilesAfterPhoneReturns(t *testing.T) {
+func TestSharingStateFollowsPhoneAcrossDetachAndRestart(t *testing.T) {
 	m, f, ctx := fixture(t, true)
 	saved, err := json.Marshal(Config{
 		Settings: m.config.Settings,
@@ -408,20 +408,93 @@ func TestRestoredSharingMarkerReconcilesAfterPhoneReturns(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted := New(f, m.host, config, m.save)
+	ctx, cancel := context.WithCancel(ctx)
 	restarted.ctx = ctx
+	t.Cleanup(func() { cancel(); restarted.shutdown.Wait() })
 	f.mu.Lock()
 	f.usbState = "rndis,adb"
 	f.mu.Unlock()
 	restarted.poll(ctx)
-	if !restarted.Snapshot().PhoneSharing || f.count() != 0 {
+	if !showsPhoneSharing(restarted.Snapshot(), "synthetic-phone") || f.count() != 0 {
 		t.Fatal("a restart bypassed the phone sharing marker")
 	}
 	f.set()
 	restarted.poll(ctx)
+	if showsPhoneSharing(restarted.Snapshot(), "synthetic-phone") {
+		t.Fatal("a disconnected phone still appeared to be sharing")
+	}
 	f.mu.Lock()
 	f.usbState = "adb"
 	f.mu.Unlock()
 	f.set(adb.Device{Serial: "synthetic-phone", State: "device", Transport: "2"})
 	restarted.poll(ctx)
+	waitFor(t, func() bool {
+		state, _ := f.USBState(ctx, "synthetic-phone")
+		return !restarted.Snapshot().PhoneSwitching && state == "rndis,adb"
+	})
+	if f.count() != 0 {
+		t.Fatal("reverse tunneling started for a phone returning in sharing mode")
+	}
+
+	f.mu.Lock()
+	f.usbState = "adb"
+	f.mu.Unlock()
+	restarted.poll(ctx)
 	waitFor(t, func() bool { return restarted.Snapshot().State == "connected" })
+}
+
+func showsPhoneSharing(snapshot Snapshot, serial string) bool {
+	for _, device := range snapshot.Devices {
+		if device.Serial == serial {
+			return device.PhoneSharingMessage != ""
+		}
+	}
+	return false
+}
+
+func TestAbsentSharingPhoneDoesNotBlockAnotherPhone(t *testing.T) {
+	base, backend, ctx := fixture(t, true)
+	config := base.config
+	config.Settings.AutoConnect = false
+	config.PhoneSharing = &phoneSharing{Serial: "previous-phone"}
+	m := New(backend, base.host, config, base.save)
+	ctx, cancel := context.WithCancel(ctx)
+	m.ctx = ctx
+	t.Cleanup(func() { cancel(); m.shutdown.Wait() })
+
+	m.poll(ctx)
+	if err := m.Connect("synthetic-phone", true); err != nil {
+		t.Fatalf("the attached phone could not connect: %v", err)
+	}
+}
+
+func TestSwitchingOnePhoneKeepsOtherPhoneSharingPreference(t *testing.T) {
+	m, backend, ctx := fixture(t, true)
+	m.config.Settings.AutoConnect = false
+	m.config.PhoneShares = map[string]string{"previous-phone": "mtp"}
+	backend.usbState = "adb"
+	m.poll(ctx)
+
+	if err := m.UsePhoneInternet("synthetic-phone"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		snapshot := m.Snapshot()
+		return showsPhoneSharing(snapshot, "synthetic-phone") && !snapshot.PhoneSwitching
+	})
+	if err := m.UsePCInternet("previous-phone"); err == nil {
+		t.Fatal("changed the USB mode of a disconnected phone")
+	}
+	if err := m.UsePCInternet("synthetic-phone"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		snapshot := m.Snapshot()
+		return !showsPhoneSharing(snapshot, "synthetic-phone") && !snapshot.PhoneSwitching
+	})
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if restore := m.config.PhoneShares["previous-phone"]; restore != "mtp" {
+		t.Fatalf("the other phone's restore mode changed to %q", restore)
+	}
 }

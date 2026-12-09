@@ -6,7 +6,8 @@ USB Relay now shares your computer's internet with Android over USB on Windows, 
 
 - Linux and macOS have a foreground terminal app with explicit pairing, saved phone identities, and automatic reconnect for remembered phones.
 - All four Linux and macOS packages include the signed Android companion and checksums. ADB is installed separately.
-- The Windows app can switch between the computer's connection and Android USB tethering on compatible phones. Tunnel startup, Android shutdown, and Windows installer updates also have fixes.
+- The Windows app can switch between the computer's connection and Android USB tethering on compatible phones. Each phone's sharing mode is remembered separately, so unplugging a sharing phone leaves other phones free to connect.
+- This release also improves tunnel startup, Android shutdown, and Windows installer updates.
 - macOS forwards large IPv4 UDP datagrams through the same authenticated tunnel.
 
 ## Downloads

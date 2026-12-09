@@ -24,6 +24,7 @@ public sealed class Device
     {
         get; set;
     }
+    public string PhoneSharingMessage { get; set; } = "";
     public string Pin { get; set; } = ""; public string Display => $"{Model}   ·   {(State == "device" ? (Trusted ? "Paired" : "Not paired") : State)}";
 }
 public sealed class Trusted
@@ -36,10 +37,6 @@ public sealed class Trusted
 }
 public sealed class Snapshot
 {
-    public bool PhoneSharing
-    {
-        get; set;
-    }
     public bool PhoneSwitching
     {
         get; set;

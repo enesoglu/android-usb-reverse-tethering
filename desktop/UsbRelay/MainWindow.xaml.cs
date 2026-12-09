@@ -39,32 +39,17 @@ public partial class MainWindow : Window
     public void Apply(Snapshot snapshot)
     {
         current = snapshot;
-        HeroMessage.Text = snapshot.Message;
-        StatusText.Text = snapshot.State.Replace('_', ' ').ToUpperInvariant();
         bool connected = snapshot.State == "connected";
-        StatusBadge.Background = new SolidColorBrush(connected ? Color.FromRgb(23, 68, 57) : Color.FromRgb(37, 55, 75));
-        StatusText.Foreground = new SolidColorBrush(connected ? Color.FromRgb(89, 226, 187) : Color.FromRgb(165, 184, 209));
-        HeroTitle.Text = snapshot.State switch
-        {
-            "connected" => "Connected. Privately.",
-            "switching" => "Switching internet direction",
-            "phone_sharing" => "Phone → PC",
-            "reconnecting" => "We'll bring it back.",
-            "waiting_for_phone" => "One quick check on your phone",
-            _ => "Ready when you are"
-        };
         string? selected = (DeviceSelector.SelectedItem as Device)?.Serial;
         DeviceSelector.ItemsSource = snapshot.Devices;
         DeviceSelector.IsEnabled = snapshot.Devices.Count > 0;
         DeviceSelector.SelectedItem = snapshot.Devices.FirstOrDefault(d => d.Serial == selected) ?? snapshot.Devices.FirstOrDefault(d => d.Serial == snapshot.Serial) ?? snapshot.Devices.FirstOrDefault();
         UpdateButtons();
-        DisconnectButton.IsEnabled = !snapshot.PhoneSwitching && !snapshot.PhoneSharing && snapshot.Serial != "";
         DownloadText.Text = snapshot.DownloadMbps.ToString("F1", CultureInfo.CurrentCulture);
         UploadText.Text = snapshot.UploadMbps.ToString("F1", CultureInfo.CurrentCulture);
         DownloadTotal.Text = Size(snapshot.DownloadBytes) + " received";
         UploadTotal.Text = Size(snapshot.UploadBytes) + " sent";
         UptimeText.Text = connected ? TimeSpan.FromSeconds(snapshot.UptimeSeconds).ToString(@"hh\:mm\:ss") : "—";
-        EncryptionText.Text = snapshot.PhoneSharing ? "Android USB tethering" : connected ? "TLS 1.3 · Paired phone" : "TLS 1.3 when connected";
         PressureText.Text = "Queue rejections: " + snapshot.QueueRejections.ToString("N0");
         HostPinText.Text = snapshot.HostPin;
         TrustedList.ItemsSource = snapshot.Trusted;
@@ -100,13 +85,33 @@ public partial class MainWindow : Window
     }
     private void UpdateButtons()
     {
-        var d = DeviceSelector.SelectedItem as Device;
-        ConnectButton.IsEnabled = !current.PhoneSwitching && !current.PhoneSharing &&
-            d?.State == "device" && string.IsNullOrEmpty(current.Serial);
-        ConnectButton.Content = d?.Trusted == true ? "Connect securely" : "Trust & connect";
-        SharingButton.Content = current.PhoneSharing ? "Use PC internet" : "Use phone internet";
-        SharingButton.IsEnabled = !current.PhoneSwitching && (current.PhoneSharing ||
-            (d is { Trusted: true, State: "device" } && (current.Serial == "" || d.Serial == current.Serial)));
+        var device = DeviceSelector.SelectedItem as Device;
+        bool sharing = !string.IsNullOrEmpty(device?.PhoneSharingMessage);
+        string state = sharing && !current.PhoneSwitching ? "phone_sharing" : current.State;
+        bool connected = state == "connected";
+
+        HeroMessage.Text = state == "phone_sharing" ? device!.PhoneSharingMessage : current.Message;
+        StatusText.Text = state.Replace('_', ' ').ToUpperInvariant();
+        StatusBadge.Background = new SolidColorBrush(connected ? Color.FromRgb(23, 68, 57) : Color.FromRgb(37, 55, 75));
+        StatusText.Foreground = new SolidColorBrush(connected ? Color.FromRgb(89, 226, 187) : Color.FromRgb(165, 184, 209));
+        HeroTitle.Text = state switch
+        {
+            "connected" => "Connected. Privately.",
+            "switching" => "Switching internet direction",
+            "phone_sharing" => "Phone → PC",
+            "reconnecting" => "We'll bring it back.",
+            "waiting_for_phone" => "One quick check on your phone",
+            _ => "Ready when you are"
+        };
+        EncryptionText.Text = sharing ? "Android USB tethering" : connected ? "TLS 1.3 · Paired phone" : "TLS 1.3 when connected";
+
+        ConnectButton.IsEnabled = !current.PhoneSwitching && !sharing &&
+            device?.State == "device" && string.IsNullOrEmpty(current.Serial);
+        ConnectButton.Content = device?.Trusted == true ? "Connect securely" : "Trust & connect";
+        DisconnectButton.IsEnabled = !current.PhoneSwitching && current.Serial != "";
+        SharingButton.Content = sharing ? "Use PC internet" : "Use phone internet";
+        SharingButton.IsEnabled = !current.PhoneSwitching && device?.State == "device" &&
+            (sharing || (device.Trusted && (current.Serial == "" || device.Serial == current.Serial)));
     }
     private void DeviceChanged(object sender, SelectionChangedEventArgs e) => UpdateButtons();
     private void Navigate(object sender, RoutedEventArgs e)
@@ -141,11 +146,11 @@ public partial class MainWindow : Window
     }
     private async void SwitchSharing(object sender, RoutedEventArgs e)
     {
+        if (DeviceSelector.SelectedItem is not Device device)
+            return;
         SharingButton.IsEnabled = false;
-        if (current.PhoneSharing)
-            await Invoke("usePCInternet");
-        else if (DeviceSelector.SelectedItem is Device device)
-            await Invoke("usePhoneInternet", device.Serial);
+        string method = device.PhoneSharingMessage == "" ? "usePhoneInternet" : "usePCInternet";
+        await Invoke(method, device.Serial);
     }
 
     public async Task DisconnectAsync() => await Invoke("disconnect"); private async void Disconnect(object sender, RoutedEventArgs e) => await DisconnectAsync();

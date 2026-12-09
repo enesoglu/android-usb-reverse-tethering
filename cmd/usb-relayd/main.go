@@ -134,7 +134,7 @@ func main() {
 		case "usePhoneInternet":
 			err = controller.UsePhoneInternet(request.Serial)
 		case "usePCInternet":
-			err = controller.UsePCInternet()
+			err = controller.UsePCInternet(request.Serial)
 		case "disconnect":
 			controller.Disconnect()
 		case "forget":
