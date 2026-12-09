@@ -41,9 +41,15 @@ metadata=json.loads((root/'packaging/platform-tools.json').read_text(encoding='u
 if not re.fullmatch('[a-f0-9]{64}',metadata['sha256']) or not metadata['url'].startswith('https://dl.google.com/android/repository/'):failures.append('Unpinned/unexpected SDK download')
 managed=(root/'internal/adb/managed_tools.go').read_text(encoding='utf-8')
 if '"'+metadata['version']+'"' not in managed:failures.append('Managed SDK version differs between UI and daemon')
-for workflow in (root/'.github/workflows').glob('*.yml'):
-    for action in re.findall(r'uses:\s*([^\s#]+)',workflow.read_text(encoding='utf-8')):
-        if not re.fullmatch(r'[^@]+@[a-f0-9]{40}',action):failures.append('Unpinned action in '+workflow.name+': '+action)
+action_lock=json.loads((root/'.github/actions-lock.json').read_text(encoding='utf-8'))
+for workflow in (root/'.github/workflows').iterdir():
+    if workflow.suffix not in {'.yml','.yaml'}:continue
+    for action,version in re.findall(r'^\s*(?:-\s*)?uses:\s*([^\s#]+)[ \t]*(?:#[ \t]*(\S+))?',workflow.read_text(encoding='utf-8'),re.M):
+        pin=re.fullmatch(r'([^@]+)@([a-f0-9]{40})',action)
+        if not pin:
+            failures.append('Unpinned action in '+workflow.name+': '+action)
+        elif action_lock.get(pin[1]) != {'sha':pin[2],'version':version}:
+            failures.append('Action pin differs from lockfile in '+workflow.name+': '+action)
 class GuideParser(HTMLParser):
     def __init__(self):super().__init__();self.ids=set();self.links=[]
     def handle_starttag(self,tag,attrs):

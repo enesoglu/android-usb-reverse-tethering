@@ -24,7 +24,7 @@ import (
 type Backend interface {
 	List(context.Context) ([]adb.Device, error)
 	Prepare(context.Context, adb.Device, adb.Provision, bool) (func(), error)
-	Stop(string)
+	Stop(adb.Device)
 	USBState(context.Context, string) (string, error)
 	SetUSBFunction(context.Context, string, string) error
 	TetherInternet(context.Context, string) (online, otherRoute bool)
@@ -92,6 +92,11 @@ type session struct {
 	lastSample       time.Time
 	downRate, upRate float64
 }
+
+const phoneStartupTimeout = 30 * time.Second
+
+var errPhoneStartupTimeout = errors.New("Phone did not connect. Open USB Relay on the phone and approve the VPN, then connect again.")
+
 type Manager struct {
 	mu              sync.Mutex
 	backend         Backend
@@ -111,6 +116,7 @@ type Manager struct {
 	diagnosticPorts map[uint16]bool
 	phoneSwitching  bool
 	resumeSerial    string
+	resumeUntil     time.Time
 }
 
 func New(backend Backend, host identity.Identity, config Config, save func(Config) error) *Manager {
@@ -196,8 +202,9 @@ func (m *Manager) poll(ctx context.Context) {
 		}
 		return
 	}
-	if m.resumeSerial != "" && !present[m.resumeSerial] {
+	if m.resumeSerial != "" && !time.Now().Before(m.resumeUntil) {
 		m.resumeSerial = ""
+		m.message = "The phone did not return. Reconnect it over USB and choose Connect."
 	}
 	for _, d := range devices {
 		if m.resumeSerial != "" && d.Serial != m.resumeSerial {
@@ -259,7 +266,8 @@ func (m *Manager) start(device adb.Device, remember, automatic bool) {
 	go func() {
 		defer m.shutdown.Done()
 		defer close(s.done)
-		err := m.runSession(ctx, s, expected, remember, automatic, settings)
+		defer cancel()
+		err := m.runSession(ctx, s, expected, remember, automatic, settings, phoneStartupTimeout)
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		if m.active != s {
@@ -286,12 +294,21 @@ func (m *Manager) start(device adb.Device, remember, automatic bool) {
 			m.message = "Disconnected"
 			return
 		}
+		if errors.Is(err, errPhoneStartupTimeout) && (!automatic || !m.config.Settings.AutoConnect) {
+			m.suppressed[device.Serial] = true
+			m.state = "approval_required"
+			m.message = errPhoneStartupTimeout.Error()
+			return
+		}
 		if err != nil {
 			m.attempts[device.Serial]++
 			seconds := 1 << min(m.attempts[device.Serial]-1, 4)
 			m.retry[device.Serial] = time.Now().Add(time.Duration(seconds) * time.Second)
 			m.state = "reconnecting"
 			m.message = "Connection interrupted. Retrying the trusted phone."
+			if errors.Is(err, errPhoneStartupTimeout) {
+				m.message = "Phone did not connect. Open USB Relay on the phone and approve the VPN if prompted."
+			}
 			if expected == "" {
 				m.state = "error"
 				m.message = err.Error()
@@ -304,7 +321,7 @@ func (m *Manager) start(device adb.Device, remember, automatic bool) {
 		}
 	}()
 }
-func (m *Manager) runSession(ctx context.Context, s *session, expected string, remember, automatic bool, settings Settings) error {
+func (m *Manager) runSession(ctx context.Context, s *session, expected string, remember, automatic bool, settings Settings, startupTimeout time.Duration) error {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return errors.New("could not open a local USB endpoint")
@@ -322,7 +339,11 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 		return err
 	}
 	defer cleanup()
-	defer m.backend.Stop(s.device.Serial)
+	defer m.backend.Stop(s.device)
+	startup, cancelStartup := context.WithTimeout(ctx, startupTimeout)
+	defer cancelStartup()
+	stopWaiting := context.AfterFunc(startup, func() { listener.Close() })
+	defer stopWaiting()
 	m.mu.Lock()
 	if m.active == s && ctx.Err() == nil {
 		m.state = "waiting_for_phone"
@@ -341,17 +362,21 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
+			if startup.Err() == context.DeadlineExceeded {
+				return errPhoneStartupTimeout
+			}
 			return err
 		}
-		authenticated := false
+		stopPeerTimeout := context.AfterFunc(startup, func() { conn.Close() })
 		attemptCompleted := false
 		err = securetunnel.Serve(ctx, conn, m.host, expected, nonce, &s.metrics, policy, func(pin string) error {
 			m.mu.Lock()
 			defer m.mu.Unlock()
-			if ctx.Err() != nil || m.active != s {
+			if !stopPeerTimeout() || startup.Err() != nil || m.active != s {
 				return context.Canceled
 			}
 			attemptCompleted = true
+			cancelStartup() // Close the listener without closing the authenticated peer.
 			if expected == "" && remember {
 				copyConfig := m.config
 				copyConfig.Trusted = append(append([]Trusted{}, m.config.Trusted...), Trusted{Serial: s.device.Serial, Model: s.device.Model, Pin: pin, PairedAt: time.Now().UTC()})
@@ -360,7 +385,6 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 				}
 				m.config = copyConfig
 			}
-			authenticated = true
 			s.connected = true
 			s.started = time.Now()
 			m.attempts[s.device.Serial] = 0
@@ -368,11 +392,18 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 			m.message = "Your phone is using this computer's Internet"
 			return nil
 		})
-		if authenticated || attemptCompleted || errors.Is(err, securetunnel.ErrIdentityChanged) {
+		stopPeerTimeout()
+		if attemptCompleted {
 			return err
+		}
+		if startup.Err() == context.DeadlineExceeded {
+			return errPhoneStartupTimeout
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if errors.Is(err, securetunnel.ErrIdentityChanged) {
+			return err
 		}
 	}
 }
@@ -396,9 +427,6 @@ func (m *Manager) Forget(serial string) error {
 	if m.phoneSwitching || (m.config.PhoneSharing != nil && m.config.PhoneSharing.Serial == serial) {
 		return errors.New("exit phone sharing mode before forgetting the phone")
 	}
-	if m.resumeSerial == serial {
-		m.resumeSerial = ""
-	}
 	next := m.config
 	next.Trusted = nil
 	for _, t := range m.config.Trusted {
@@ -410,6 +438,9 @@ func (m *Manager) Forget(serial string) error {
 		return errors.New("could not update the protected pairing store")
 	}
 	m.config = next
+	if m.resumeSerial == serial {
+		m.resumeSerial = ""
+	}
 	m.suppressed[serial] = true
 	if m.active != nil && m.active.device.Serial == serial {
 		m.active.cancel()

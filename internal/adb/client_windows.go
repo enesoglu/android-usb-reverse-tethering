@@ -131,9 +131,13 @@ func (c *Client) Prepare(ctx context.Context, device Device, config Provision, a
 	if !validSerial.MatchString(device.Serial) {
 		return nil, errors.New("invalid device identifier")
 	}
+	transport, err := strconv.ParseUint(device.Transport, 10, 64)
+	if err != nil || transport == 0 {
+		return nil, errors.New("ADB did not report a valid USB transport; update platform-tools and reconnect the phone")
+	}
 	timeout, cancel := context.WithTimeout(ctx, 70*time.Second)
 	defer cancel()
-	base := []string{"-s", device.Serial}
+	base := []string{"-t", device.Transport}
 	run := func(input string, args ...string) (string, error) {
 		return c.run(timeout, input, append(append([]string{}, base...), args...)...)
 	}
@@ -174,18 +178,8 @@ func (c *Client) Prepare(ctx context.Context, device Device, config Provision, a
 		}
 	}
 	mapping := "tcp:" + strconv.Itoa(config.Port)
-	existing, err := run("", "reverse", "--list")
-	if err != nil {
-		return nil, err
-	}
-	for _, line := range strings.Split(existing, "\n") {
-		f := strings.Fields(line)
-		if len(f) >= 3 && f[len(f)-2] == mapping {
-			return nil, errors.New("the requested ADB mapping is already owned by another session")
-		}
-	}
-	if _, err = run("", "reverse", mapping, mapping); err != nil {
-		return nil, err
+	if _, err = run("", "reverse", "--no-rebind", mapping, mapping); err != nil {
+		return nil, errors.New("could not claim the ADB reverse mapping; check USB debugging or try again")
 	}
 	cleanup := func() {
 		cleanupCtx, done := context.WithTimeout(context.Background(), 5*time.Second)
@@ -205,10 +199,10 @@ func (c *Client) Prepare(ctx context.Context, device Device, config Provision, a
 }
 
 // Stop requests a graceful service disconnect without force-stopping the package.
-func (c *Client) Stop(serial string) {
+func (c *Client) Stop(device Device) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	c.run(ctx, "", "-s", serial, "shell", "am", "start", "-W", "-f", "0x18000000", "-n", c.provisionComponent(), "--ez", "stop", "true")
+	c.run(ctx, "", "-t", device.Transport, "shell", "am", "start", "-W", "-f", "0x18000000", "-n", c.provisionComponent(), "--ez", "stop", "true")
 }
 
 // usbSelection authenticates a selected serial against ADB's USB transport.

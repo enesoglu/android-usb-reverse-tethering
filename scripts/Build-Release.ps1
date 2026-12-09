@@ -11,17 +11,25 @@ $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 $oldKey=$env:USB_RELAY_KEYSTORE
 $oldPassword=$env:USB_RELAY_SIGNING_PASSWORD
+$stage=$null
+$backup=$null
+$promoted=$false
 try {
  $version=Get-Content -Raw version.json | ConvertFrom-Json
- $output=Join-Path $root 'build\release\windows-x64'
- $artifacts=Join-Path $root 'build\release\artifacts'
- New-Item -ItemType Directory -Force -Path $output,$artifacts | Out-Null
+ $build=Join-Path $root 'build'
+ $release=Join-Path $build 'release'
+ $output=Join-Path $release 'windows-x64'
+ $artifacts=Join-Path $release 'artifacts'
+ foreach ($directory in @($build,$release,$output,$artifacts)) {
+  if ((Test-Path -LiteralPath $directory) -and ((Get-Item -LiteralPath $directory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+   throw 'Release directories must not be reparse points'
+  }
+ }
  if (@(Get-Process -Name UsbRelay -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq (Join-Path $output 'UsbRelay.exe')}).Count -gt 0) { throw 'Exit the release app before rebuilding it' }
  $expectedBuildRoot=[IO.Path]::GetFullPath((Join-Path $root 'build\release'))+[IO.Path]::DirectorySeparatorChar
  $resolvedOutput=[IO.Path]::GetFullPath($output)
  if (-not $resolvedOutput.StartsWith($expectedBuildRoot,[StringComparison]::OrdinalIgnoreCase)) {throw 'Release output escapes generated build directory'}
  if (Test-Path -LiteralPath $output) {
-  if (((Get-Item -LiteralPath $output -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {throw 'Release output must not be a reparse point'}
   Remove-Item -LiteralPath $output -Recurse -Force
  }
  New-Item -ItemType Directory -Force -Path $output | Out-Null
@@ -86,18 +94,42 @@ try {
  $selfTest=Start-Process -FilePath (Join-Path $output 'UsbRelay.exe') -ArgumentList @('--self-test','--output',('"'+(Join-Path $root '.local\release-preview.png')+'"')) -WindowStyle Hidden -Wait -PassThru
  if ($selfTest.ExitCode -ne 0) {throw 'Release desktop self-test failed'}
  $prefix='USB-Relay-'+$version.version
- Compress-Archive -Path (Join-Path $output '*') -DestinationPath (Join-Path $artifacts ($prefix+'-windows-x64-portable.zip')) -Force
- Copy-Item $apk (Join-Path $artifacts ($prefix+'-android.apk')) -Force
- Copy-Item (Join-Path $output 'BUILD-INFO.json') (Join-Path $artifacts 'BUILD-INFO.json') -Force
+ $stage=Join-Path $release ('artifacts-stage-'+[guid]::NewGuid())
+ New-Item -ItemType Directory -Path $stage | Out-Null
+ $portableName=$prefix+'-windows-x64-portable.zip'
+ $apkName=$prefix+'-android.apk'
+ $names=@($portableName,$apkName,'BUILD-INFO.json',($prefix+'-windows-x64-setup.exe'))
+ Compress-Archive -Path (Join-Path $output '*') -DestinationPath (Join-Path $stage $portableName)
+ Copy-Item $apk (Join-Path $stage $apkName)
+ Copy-Item (Join-Path $output 'BUILD-INFO.json') $stage
  if (-not $InnoCompiler) {$InnoCompiler=Join-Path $root '.local\release-tools\InnoSetup7\ISCC.exe'}
  if (-not (Test-Path -LiteralPath $InnoCompiler)) {throw 'Inno Setup compiler not found. Run the approved scripts/Install-InnoSetup.ps1 first'}
- & $InnoCompiler '/Q' ('/DVersion='+$version.version) ('/DSourceDir='+$output) ('/DOutputDir='+$artifacts) packaging\usb-relay.iss
+ & $InnoCompiler '/Q' ('/DVersion='+$version.version) ('/DSourceDir='+$output) ('/DOutputDir='+$stage) packaging\usb-relay.iss
  if ($LASTEXITCODE -ne 0) {throw 'Installer build failed'}
  if (-not $SkipSourceArchive) {
-  python scripts/package-source.py --version $version.version --output $artifacts
+  python scripts/package-source.py --version $version.version --output $stage
   if ($LASTEXITCODE -ne 0) {throw 'Corresponding source archive failed'}
+  $names+=$prefix+'-source.zip'
  }
- $sums=@(Get-ChildItem -LiteralPath $artifacts -File | Where-Object {$_.Name -ne 'SHA256SUMS.txt'} | Sort-Object Name | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$_.Name })
- [IO.File]::WriteAllLines((Join-Path $artifacts 'SHA256SUMS.txt'),$sums,(New-Object Text.UTF8Encoding($false)))
+ $sums=@($names | Sort-Object | ForEach-Object { (Get-FileHash -LiteralPath (Join-Path $stage $_) -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$_ })
+ [IO.File]::WriteAllLines((Join-Path $stage 'SHA256SUMS.txt'),$sums,(New-Object Text.UTF8Encoding($false)))
+ & "$PSScriptRoot\Test-ReleasePackage.ps1" -Artifacts $stage -SkipSourceArchive:$SkipSourceArchive
+ if (Test-Path -LiteralPath $artifacts) {
+  $backup=Join-Path $release ('artifacts-previous-'+[guid]::NewGuid())
+  [IO.Directory]::Move($artifacts,$backup)
+ }
+ try {
+  [IO.Directory]::Move($stage,$artifacts)
+  $promoted=$true
+ } catch {
+  if ($backup) {[IO.Directory]::Move($backup,$artifacts)}
+  throw
+ }
  Get-ChildItem -LiteralPath $artifacts -File | Select-Object Name,Length
-} finally { $env:USB_RELAY_KEYSTORE=$oldKey;$env:USB_RELAY_SIGNING_PASSWORD=$oldPassword;Pop-Location }
+} finally {
+ $env:USB_RELAY_KEYSTORE=$oldKey
+ $env:USB_RELAY_SIGNING_PASSWORD=$oldPassword
+ Pop-Location
+ if ($stage -and (Test-Path -LiteralPath $stage)) {Remove-Item -LiteralPath $stage -Recurse -Force}
+ if ($promoted -and $backup) {Remove-Item -LiteralPath $backup -Recurse -Force}
+}
