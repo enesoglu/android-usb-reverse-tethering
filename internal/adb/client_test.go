@@ -1,3 +1,5 @@
+//go:build windows || (linux && !android) || (darwin && !ios)
+
 package adb
 
 import (
@@ -14,13 +16,13 @@ func TestDeviceParsingRetainsAuthorizationAndTransport(t *testing.T) {
 	}
 }
 
-func TestWindowsUnknownPathRequiresUSBOnlySerialMatch(t *testing.T) {
+func TestUnknownPathRequiresUSBOnlySerialMatch(t *testing.T) {
 	for _, test := range []struct {
 		name, path, selected, usb string
 		err                       error
 		want                      bool
 	}{
-		{"windows usb", "unknown", "synthetic-phone", "synthetic-phone\n", nil, true},
+		{"USB serial match", "unknown", "synthetic-phone", "synthetic-phone\n", nil, true},
 		{"different network device", "unknown", "192.0.2.5:5555", "synthetic-phone", nil, false},
 		{"ambiguous USB", "unknown", "synthetic-phone", "", errors.New("multiple USB devices"), false},
 		{"missing serial", "unknown", "", "", nil, false},
@@ -57,14 +59,15 @@ func TestInstalledAPKPathRejectsAmbiguityAndShellSyntax(t *testing.T) {
 func TestFindRejectsRelativeSDKAndCurrentDirectoryExecutable(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("LOCALAPPDATA", "")
-	t.Setenv("ANDROID_HOME", "")
+	t.Setenv("ANDROID_HOME", "Android/Sdk")
+	t.Setenv("ANDROID_SDK_ROOT", "Android/Sdk")
 	t.Setenv("PATH", "")
 	t.Setenv("GODEBUG", "execerrdot=1")
 	if err := os.MkdirAll(filepath.Join("Android", "Sdk", "platform-tools"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"adb.exe", filepath.Join("Android", "Sdk", "platform-tools", "adb.exe")} {
-		if err := os.WriteFile(path, []byte("synthetic executable discovery fixture"), 0600); err != nil {
+	for _, path := range []string{executableName, filepath.Join("Android", "Sdk", "platform-tools", executableName)} {
+		if err := os.WriteFile(path, []byte("synthetic executable discovery fixture"), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
