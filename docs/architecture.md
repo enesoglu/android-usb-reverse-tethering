@@ -32,9 +32,9 @@ The relay blocks loopback, unspecified, multicast, broadcast, link-local and the
 
 ## Lifecycle
 
-The manager polls ADB once per second. Unknown phones need Trust & connect. A saved phone can reconnect with backoff 1/2/4/8/16 seconds; successful authentication resets backoff. Phone key mismatch suppresses retry. Manual desktop or phone stop suppresses the current attachment; new transport ID/detach or explicit Connect permits another attempt. Controller cleanup uses a distinct remote-stop action so it does not record user-stop suppression on Android. A force-stopped Android app requires user action. Android's VPN consent and OS restrictions still apply.
+The manager polls ADB once per second. Unknown phones need Trust & connect. A saved phone can reconnect with backoff 1/2/4/8/16 seconds; successful authentication resets backoff. The phone has 30 seconds after provisioning to complete authentication. A phone key mismatch suppresses retry after the peer proves possession of the session nonce. Manual desktop or phone stop suppresses the current attachment; new transport ID/detach or explicit Connect permits another attempt. Controller cleanup uses a distinct remote-stop action so it does not record user-stop suppression on Android. A force-stopped Android app requires user action. Android's VPN consent and OS restrictions still apply.
 
-Each manager boot has a fresh attachment namespace, combined with ADB's transport ID. Only the session's own reverse mapping is removed. Closing to tray preserves the process; Exit shuts down the manager and mapping. A second desktop launch signals the existing process. A stopped daemon is reported rather than silently restarting a partially trusted session.
+Each manager boot has a fresh attachment namespace, combined with ADB's transport ID. The manager acquires the reverse mapping with ADB's no-rebind option and removes it through the same transport ID. Closing to tray preserves the process; Exit shuts down the manager and mapping. A second desktop launch signals the existing process. A stopped daemon is reported rather than silently restarting a partially trusted session.
 
 ## Lab compatibility
 
