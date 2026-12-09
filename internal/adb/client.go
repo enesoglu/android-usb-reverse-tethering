@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -49,11 +50,46 @@ type Provision struct {
 // force-stopped, so it must not be started in the background.
 var ErrForceStopped = errors.New("phone app was force-stopped; open it or connect manually")
 
-// Client discovers ADB and never invokes a host shell.
+// Client discovers ADB and never invokes a host shell. It holds no lock, so it
+// can be copied or embedded; copies share the same Path.
 type Client struct {
 	AppPackage string
-	Path       string
-	APK        string
+	// Path is the adb executable to run. Nil or empty means Find on each run.
+	Path *ExePath
+	APK  string
+}
+
+// ExePath is an adb executable path that one goroutine can change while others
+// run commands with it.
+type ExePath struct{ value atomic.Pointer[string] }
+
+// NewExePath returns an ExePath holding path; an empty path means Find.
+func NewExePath(path string) *ExePath {
+	p := &ExePath{}
+	p.Set(path)
+	return p
+}
+
+// Set changes the path used by later commands.
+func (p *ExePath) Set(path string) { p.value.Store(&path) }
+
+// Get returns the current path, or "" for a nil or unset ExePath.
+func (p *ExePath) Get() string {
+	if p == nil {
+		return ""
+	}
+	if v := p.value.Load(); v != nil {
+		return *v
+	}
+	return ""
+}
+
+// adbPath returns the configured adb executable, or Find's result when none is set.
+func (c *Client) adbPath() string {
+	if path := c.Path.Get(); path != "" {
+		return path
+	}
+	return Find()
 }
 
 func Find() string {
@@ -73,10 +109,7 @@ func Find() string {
 	return p
 }
 func (c *Client) run(ctx context.Context, input string, args ...string) (string, error) {
-	path := c.Path
-	if path == "" {
-		path = Find()
-	}
+	path := c.adbPath()
 	if !filepath.IsAbs(path) || !isADBName(filepath.Base(path)) {
 		return "", errors.New(adbNotFound)
 	}
