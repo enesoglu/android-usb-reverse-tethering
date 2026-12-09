@@ -19,7 +19,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/Build-Release.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/Test-ReleasePackage.ps1
 ```
 
-The release build creates a self-contained Windows x64 ZIP, a per-user English installer, a signed Android APK, BUILD-INFO, corresponding source with pinned Go dependency sources, and SHA256SUMS. It runs the native desktop integrity/tray and safe-extraction tests. The .NET runtime version is pinned in version.json and requires regular security updates. Google platform tools are not redistributed in these assets.
+The release build creates a self-contained Windows x64 ZIP, a per-user English installer, four Linux and macOS CLI tarballs for x86-64 and ARM64, a signed Android APK, BUILD-INFO, corresponding source with pinned Go dependency sources, and SHA256SUMS. Each CLI archive includes the matching signed APK, its checksum, and the terminal guide. It verifies package hashes, archive contents, CLI binary architectures, and executable permissions. The release workflow also tests Windows installation, update, and uninstallation. The .NET runtime version is pinned in version.json and requires regular security updates. Google platform tools are not redistributed in these assets.
 
 The first public release is an alpha and is not Windows code-signed. Do not claim independent auditing, broad OEM coverage, gigabit speeds or release reproducibility beyond the evidence in the verification report. Inspect installer/update/uninstaller behavior and real-phone permissions before publishing a new release.
 

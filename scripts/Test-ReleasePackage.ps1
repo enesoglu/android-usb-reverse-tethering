@@ -8,6 +8,8 @@ $version=Get-Content -Raw (Join-Path (Split-Path $PSScriptRoot -Parent) 'version
 $prefix='USB-Relay-'+$version.version
 $portableName=$prefix+'-windows-x64-portable.zip'
 $artifactsExpected=@($portableName,($prefix+'-windows-x64-setup.exe'),($prefix+'-android.apk'),'BUILD-INFO.json')
+$artifactsExpected+=@(python (Join-Path $PSScriptRoot 'package-cli.py') --output $Artifacts --verify)
+if ($LASTEXITCODE -ne 0) {throw 'Linux and macOS CLI archive verification failed'}
 if (-not $SkipSourceArchive) {$artifactsExpected+=$prefix+'-source.zip'}
 $entries=@(Get-ChildItem -LiteralPath $Artifacts -Force)
 if (@($entries | Where-Object PSIsContainer).Count -or (Compare-Object ($artifactsExpected+@('SHA256SUMS.txt')) @($entries.Name) -CaseSensitive)) {
@@ -16,7 +18,7 @@ if (@($entries | Where-Object PSIsContainer).Count -or (Compare-Object ($artifac
 $archive=[IO.Compression.ZipFile]::OpenRead((Join-Path $Artifacts $portableName))
 try {
  $names=@($archive.Entries | ForEach-Object {$_.FullName.Replace('\','/')})
- foreach($required in @('UsbRelay.exe','usb-relayd.exe','usb-transfer-lab.apk','coreclr.dll','LICENSE.txt','START-HERE.html','THIRD_PARTY_NOTICES.md','BUILD-INFO.json')) {
+ foreach($required in @('UsbRelay.exe','usb-relayd.exe','usb-transfer-lab.apk','coreclr.dll','LICENSE.txt','START-HERE.html','THIRD_PARTY_NOTICES.md','BUILD-INFO.json','docs/INSTALLATION-CLI.md')) {
   if ($required -notin $names) {throw "Missing release file: $required"}
  }
  foreach($name in $names) {
