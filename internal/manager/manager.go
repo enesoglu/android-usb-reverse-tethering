@@ -25,7 +25,6 @@ import (
 type Backend interface {
 	List(context.Context) ([]adb.Device, error)
 	Prepare(context.Context, adb.Device, adb.Provision, bool) (func(), error)
-	Stop(adb.Device)
 	USBState(context.Context, string) (string, error)
 	SetUSBFunction(context.Context, string, string) error
 	TetherInternet(context.Context, string) (online, otherRoute bool)
@@ -359,7 +358,6 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 		return err
 	}
 	defer cleanup()
-	defer m.backend.Stop(s.device)
 	startup, cancelStartup := context.WithTimeout(ctx, startupTimeout)
 	defer cancelStartup()
 	stopWaiting := context.AfterFunc(startup, func() { listener.Close() })

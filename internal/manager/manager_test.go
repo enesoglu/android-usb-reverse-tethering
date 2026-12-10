@@ -37,7 +37,6 @@ func (f *fakeADB) List(context.Context) ([]adb.Device, error) {
 	defer f.mu.Unlock()
 	return append([]adb.Device{}, f.devices...), nil
 }
-func (f *fakeADB) Stop(adb.Device) {}
 func (f *fakeADB) USBState(context.Context, string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

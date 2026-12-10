@@ -109,3 +109,16 @@ func TestExePathChangesADBAtRuntime(t *testing.T) {
 		t.Fatalf("relative path error = %v", err)
 	}
 }
+
+func TestADBOutputIsBounded(t *testing.T) {
+	var output adbOutput
+	if n, err := output.Write(make([]byte, maxADBOutput)); n != maxADBOutput || err != nil {
+		t.Fatalf("output at the limit: wrote %d, error %v", n, err)
+	}
+	if n, err := output.Write([]byte("extra")); n != 0 || err != errADBOutputLimit {
+		t.Fatalf("output over the limit: wrote %d, error %v", n, err)
+	}
+	if !output.exceeded || output.buffer.Len() != maxADBOutput {
+		t.Fatal("overflow was not detected before buffering")
+	}
+}

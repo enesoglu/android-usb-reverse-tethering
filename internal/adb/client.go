@@ -4,6 +4,7 @@
 package adb
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -109,7 +110,10 @@ func Find() string {
 	return p
 }
 func (c *Client) run(ctx context.Context, input string, args ...string) (string, error) {
-	path := c.adbPath()
+	return runADB(ctx, c.adbPath(), input, args...)
+}
+
+func runADB(ctx context.Context, path, input string, args ...string) (string, error) {
 	if !filepath.IsAbs(path) || !isADBName(filepath.Base(path)) {
 		return "", errors.New(adbNotFound)
 	}
@@ -118,11 +122,33 @@ func (c *Client) run(ctx context.Context, input string, args ...string) (string,
 	if input != "" {
 		cmd.Stdin = strings.NewReader(input)
 	}
-	output, err := cmd.Output()
+	var output adbOutput
+	cmd.Stdout = &output
+	err := cmd.Run()
+	if output.exceeded {
+		return "", errADBOutputLimit
+	}
 	if err != nil {
 		return "", errors.New("ADB operation failed; check USB debugging and the device")
 	}
-	return string(output), nil
+	return output.buffer.String(), nil
+}
+
+const maxADBOutput = 2 * 1024 * 1024
+
+var errADBOutputLimit = errors.New("ADB response exceeded the size limit")
+
+type adbOutput struct {
+	buffer   bytes.Buffer
+	exceeded bool
+}
+
+func (output *adbOutput) Write(data []byte) (int, error) {
+	if len(data) > maxADBOutput-output.buffer.Len() {
+		output.exceeded = true
+		return 0, errADBOutputLimit
+	}
+	return output.buffer.Write(data)
 }
 
 // ParseDevices is shared by discovery and deterministic selection tests.
@@ -163,6 +189,10 @@ var validSerial = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,160}$`)
 
 // CheckUSB verifies that the selected transport is a directly attached phone.
 func (c *Client) CheckUSB(ctx context.Context, device Device) error {
+	return checkUSB(ctx, c.adbPath(), device)
+}
+
+func checkUSB(ctx context.Context, exe string, device Device) error {
 	if !validSerial.MatchString(device.Serial) {
 		return errors.New("invalid device identifier")
 	}
@@ -170,23 +200,25 @@ func (c *Client) CheckUSB(ctx context.Context, device Device) error {
 	if err != nil || transport == 0 {
 		return errors.New("ADB did not report a valid USB transport; update platform-tools and reconnect the phone")
 	}
-	path, err := c.run(ctx, "", "-t", device.Transport, "get-devpath")
-	if err != nil || !usbSelection(path, device.Serial, func() (string, error) { return c.run(ctx, "", "-d", "get-serialno") }) {
+	path, err := runADB(ctx, exe, "", "-t", device.Transport, "get-devpath")
+	if err != nil || !usbSelection(path, device.Serial, func() (string, error) { return runADB(ctx, exe, "", "-d", "get-serialno") }) {
 		return errors.New("only a directly attached USB device can be paired")
 	}
 	return nil
 }
 
-// Prepare returns a lease that removes only its own reverse mapping.
+// Prepare returns a lease that stops the companion and removes its reverse mapping.
+// Provisioning and cleanup use the same executable even if Preferences change.
 func (c *Client) Prepare(ctx context.Context, device Device, config Provision, automatic bool) (func(), error) {
 	timeout, cancel := context.WithTimeout(ctx, 70*time.Second)
 	defer cancel()
-	if err := c.CheckUSB(timeout, device); err != nil {
+	exe := c.adbPath()
+	if err := checkUSB(timeout, exe, device); err != nil {
 		return nil, err
 	}
 	base := []string{"-t", device.Transport}
 	run := func(input string, args ...string) (string, error) {
-		return c.run(timeout, input, append(append([]string{}, base...), args...)...)
+		return runADB(timeout, exe, input, append(append([]string{}, base...), args...)...)
 	}
 	// An exact installed-file hash avoids unnecessary package replacement. A
 	// version string is never signature proof; changed APKs go through Android's
@@ -227,7 +259,7 @@ func (c *Client) Prepare(ctx context.Context, device Device, config Provision, a
 	cleanup := func() {
 		cleanupCtx, done := context.WithTimeout(context.Background(), 5*time.Second)
 		defer done()
-		c.run(cleanupCtx, "", append(base, "reverse", "--remove", mapping)...)
+		runADB(cleanupCtx, exe, "", append(base, "reverse", "--remove", mapping)...)
 	}
 	raw, _ := json.Marshal(config)
 	encoded := base64.StdEncoding.EncodeToString(raw)
@@ -238,14 +270,17 @@ func (c *Client) Prepare(ctx context.Context, device Device, config Provision, a
 		cleanup()
 		return nil, errors.New("companion provisioning failed; update the Android app")
 	}
-	return cleanup, nil
+	return func() {
+		stopCompanion(exe, device, c.provisionComponent())
+		cleanup()
+	}, nil
 }
 
-// Stop requests a graceful service disconnect without force-stopping the package.
-func (c *Client) Stop(device Device) {
+// stopCompanion requests a graceful disconnect without force-stopping the package.
+func stopCompanion(exe string, device Device, component string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	c.run(ctx, "", "-t", device.Transport, "shell", "am", "start", "-W", "-f", "0x18000000", "-n", c.provisionComponent(), "--ez", "stop", "true")
+	runADB(ctx, exe, "", "-t", device.Transport, "shell", "am", "start", "-W", "-f", "0x18000000", "-n", component, "--ez", "stop", "true")
 }
 
 // usbSelection authenticates a selected serial against ADB's USB transport.
