@@ -41,6 +41,12 @@ AOSP's experimental `ADB_BURST_MODE` uses a byte window to allow multiple outsta
 
 The setting belongs to the ADB server's environment, not an already-running client command. A product should not silently restart a shared debugging server to apply it. Keep ADB configuration, version compatibility and ownership explicit.
 
+### TCP acknowledgments on the Android transport socket
+
+The companion talks to the device-side ADB listener over a separate loopback TCP connection. Its receiver may delay ACKs to acknowledge several segments together. A small tunnel reply that is waiting for an acknowledgment can then stall even when the connection is otherwise idle. This socket, the app's forwarded TCP flow and ADB's flow control each have their own acknowledgments. [TCP delayed ACKs](https://www.rfc-editor.org/rfc/rfc5681#section-4.2).
+
+The [Android service](../android/src/UsbVpnService.java) requests `TCP_QUICKACK` before a tunnel read when there is no buffered data. Linux can return to delayed ACKs, so the service repeats the request as needed. `TCP_NODELAY` governs small writes on the sender. `TCP_QUICKACK` governs ACK timing on the receiver. The service uses normal TCP behavior if duplicating the socket descriptor or setting the option fails. [Linux TCP socket options](https://man7.org/linux/man-pages/man7/tcp.7.html#SOCKET_OPTIONS).
+
 ## 4. Android TUN is a packet interface
 
 A socket stream and a TUN descriptor have different semantics. A stream read can return part of a message, several messages, or any convenient chunk. A standard Android TUN write represents one incoming IP packet. Applications must reconstruct transport frames before injecting individual packets. [VpnService.Builder contract](https://developer.android.com/reference/android/net/VpnService.Builder).
@@ -94,6 +100,8 @@ SimpleRT provides an open reference for libusb/accessory transport plus a deskto
 ## 9. Choose the next change by the limiting layer
 
 Keep transport, packet forwarding and security behind clear interfaces. First establish negotiated USB capability, then isolate transport, encrypted framing and complete packet delivery. Choose the next change from the gap between those layers rather than from a cable label or a competitor's marketing claim.
+
+Compare small synthetic requests over raw ADB reverse and over the authenticated VPN using the same Android client and server. Measure time to first byte on reused connections and measure fresh connects separately. To test a socket option, change it in isolation and restore the baseline for another run. Measure download and upload separately while sampling a concurrent request. The [VPN benchmark](../lab/vpn_bench.py) verifies a local download by SHA-256 and samples UDP latency during it. A single setup describes that setup's goodput and latency.
 
 For a maintainable implementation:
 

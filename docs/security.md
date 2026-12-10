@@ -19,7 +19,7 @@ The PC can observe traffic that is not independently end-to-end encrypted. This 
 | Phone identity | P-256 non-exportable Android Keystore key | Actual Go/Android TLS and synthetic non-exportable-key signing passed |
 | Executable discovery | Absolute ADB paths only; rejected current-directory/PATH ErrDot and relative SDK candidates | Search-path hijack regression test |
 | Local management | Parent-owned stdio, no control network listener | Architecture and desktop lifecycle check |
-| Network destinations | Deny PC-local/link-local/private LAN by default | Destination policy tests; explicit diagnostic port allowlist |
+| Network destinations | Deny PC-local and link-local addresses, and private LAN by default | Destination policy tests; explicit diagnostic port allowlist |
 | Congestion | Bounded per-flow/global queue, stale UDP drop, flow cap, deadlines | Queue cap/fairness/staleness tests; sustained device load pending |
 | Cleanup/reconnect | Scoped mapping lease, cancellation, stop suppression, key mismatch lockout | Manager tests plus actual cable detach/reconnect and application restart passed |
 | Companion tampering | Embedded Windows hashes or an explicit CLI checksum verify the local APK. The installed APK hash is checked on every session, and changed APKs go through Android signature enforcement | Changed-file rejection, actual signed device update and exact-file comparison |
@@ -29,7 +29,7 @@ No traffic content, destination addresses, raw ADB output, tokens or private key
 
 ## Operational limits
 
-IPv4 TCP/UDP only. The default configuration blocks private LAN destinations, including LAN resolvers, until explicitly enabled. PC address isolation uses addresses discovered when the session starts; reconnect after network interface changes. Resource limits reduce risk but do not make authenticated traffic incapable of exhausting CPU or bandwidth. UDP loss under congestion is expected and counted.
+The relay forwards IPv4 TCP and UDP. The default on the development branch blocks RFC 1918 private ranges and RFC 6598 shared addresses (`100.64.0.0/10`, used by carrier NAT and Tailscale). This includes DNS resolvers in those ranges. If an upgrade leaves a shared-range resolver blocked, choose a public IPv4 resolver or explicitly enable LAN access and reconnect. The relay checks the PC address list when admitting new flows and refreshes it about once a second during a session. A failed refresh keeps the last successful list. The PC addresses on that list stay blocked with LAN access enabled. See [the changelog](../CHANGELOG.md) for released behavior. Resource limits reduce risk but do not make authenticated traffic incapable of exhausting CPU or bandwidth. UDP loss under congestion is expected and counted.
 
 When the tunnel stops, Android may return to Wi-Fi/mobile unless the user enables its OS Always-on/Block-without-VPN policy. Lockdown behavior, reboot/screen-off recovery and OEM background restrictions must be tested on the real phone before claiming strict fallback protection. Turning a preference on in the desktop cannot silently grant Android's VPN permission.
 

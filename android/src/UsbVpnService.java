@@ -91,7 +91,7 @@ public final class UsbVpnService extends VpnService {
     private Notification notification(String text) {
         Intent stop = new Intent(this, UsbVpnService.class).setAction("stop");
         PendingIntent action = PendingIntent.getService(this, 0, stop, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        return new Notification.Builder(this, "usb").setContentTitle("USB Reverse Tether")
+        return new Notification.Builder(this, "usb").setContentTitle(getApplicationInfo().loadLabel(getPackageManager()))
             .setContentText(text).setSmallIcon(android.R.drawable.stat_sys_upload_done)
             .setOngoing(true).addAction(new Notification.Action.Builder(null, "Disconnect", action).build()).build();
     }
@@ -132,7 +132,7 @@ public final class UsbVpnService extends VpnService {
             if(session.mtu<1500||session.mtu>session.config.mtu)throw new IOException("invalid negotiated MTU");
             socket.setSoTimeout(0);
             session.phase = "establish";
-            ParcelFileDescriptor tun = new Builder().setSession("USB Reverse Tether").setMtu(session.mtu)
+            ParcelFileDescriptor tun = new Builder().setSession(getApplicationInfo().loadLabel(getPackageManager()).toString()).setMtu(session.mtu)
                 .addAddress("10.100.0.2", 32).addRoute("0.0.0.0", 0).addDnsServer(session.config.dns)
                 .setBlocking(false).establish();
             if (tun == null) throw new IOException("VPN permission unavailable");

@@ -34,9 +34,9 @@ APK_SHA256=$(awk '$2 == "usb-transfer-lab.apk" {print $1}' SHA256SUMS.txt)
 ./usb-relay-cli -apk usb-transfer-lab.apk -sha256 "$APK_SHA256" -remember connect SERIAL
 ```
 
-On Android, tap **Connect securely** if prompted and approve the system VPN request. Press Ctrl+C in the terminal to disconnect and release the USB mapping.
+On Android, tap **Connect securely** if prompted and approve the system VPN request. Press Ctrl+C in the terminal to disconnect and release the USB mapping. If Android force-stops the companion, open it and run the connect command again.
 
-Use `-remember` to save the phone's authenticated identity and enable reconnection while the process is running. Omit it for a one-time pairing. To remove a saved pairing, stop the connection and run `./usb-relay-cli forget SERIAL`. If the phone's key changes, verify the phone before forgetting it. Add `-adb /absolute/path/to/adb` before the command to select an SDK installation directly.
+Use `-remember` to save the phone's authenticated identity and enable reconnection while the process is running. Omit it for a one-time pairing. To remove a saved pairing, stop the connection and run `./usb-relay-cli forget SERIAL`. If the phone's key changes, verify the phone before forgetting it. Add `-adb /absolute/path/to/adb` before the command to select an SDK installation directly. The CLI uses the default DNS and private-network policy. See the [security model](https://github.com/enesoglu/android-usb-reverse-tethering/blob/main/docs/security.md#operational-limits) for which destinations are blocked.
 
 ## Build from source
 
