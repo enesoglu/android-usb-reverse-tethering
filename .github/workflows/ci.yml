@@ -9,6 +9,16 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  publication-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Verify public documentation and site
+        run: python scripts/check-publication.py
   windows-checks:
     runs-on: windows-latest
     timeout-minutes: 25
@@ -38,10 +48,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) {throw 'SDK package setup failed'}
       - name: Check source, APK and native desktop
         shell: pwsh
-        run: |
-          python scripts/check-publication.py
-          if ($LASTEXITCODE -ne 0) {throw 'Publication checks failed'}
-          ./check.ps1 -Sdk $env:ANDROID_HOME -Jdk $env:JAVA_HOME
+        run: ./check.ps1 -Sdk $env:ANDROID_HOME -Jdk $env:JAVA_HOME
       - name: Go concurrency checks
         shell: pwsh
         run: |

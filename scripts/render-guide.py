@@ -2,6 +2,7 @@
 from pathlib import Path
 import html
 import re
+import sys
 
 root=Path(__file__).resolve().parent.parent
 source=(root/'docs/INSTALLATION.md').read_text(encoding='utf-8')
@@ -32,4 +33,10 @@ for line in source.splitlines():
 if listing:parts.append('</'+listing+'>')
 style='body{font:16px/1.7 system-ui,sans-serif;background:#0d1623;color:#e4edf8;max-width:900px;margin:40px auto;padding:0 24px}h1,h2,h3{line-height:1.25;color:#fff}h2{margin-top:46px;border-top:1px solid #304056;padding-top:24px}a{color:#66e6c7}code{background:#1c2b3e;padding:2px 6px;border-radius:4px}li{margin:8px 0}nav{padding:14px;background:#172638;border-radius:12px}@media print{body{background:white;color:black}h1,h2,h3{color:black}a{color:#164f46}}'
 output='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>USB Relay — Installation guide</title><style>'+style+'</style><body><nav>USB Relay · <a href="#1-download-the-right-windows-package">Windows setup</a> · <a href="#4-enable-developer-options-on-the-phone">Phone setup</a> · <a href="#troubleshooting">Troubleshooting</a></nav>'+''.join(parts)+'</body></html>\n'
-(root/'docs/START-HERE.html').write_text(output,encoding='utf-8')
+target = root / "docs/START-HERE.html"
+if "--check" in sys.argv:
+    if not target.exists() or target.read_text(encoding="utf-8") != output:
+        raise SystemExit("Offline guide is stale; run python scripts/render-guide.py")
+    print("PASS: offline guide matches its Markdown source")
+else:
+    target.write_text(output, encoding="utf-8")
