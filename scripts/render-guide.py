@@ -9,7 +9,11 @@ def inline(text):
     text=html.escape(text)
     text=re.sub(r'`([^`]+)`',r'<code>\1</code>',text)
     text=re.sub(r'\*\*([^*]+)\*\*',r'<strong>\1</strong>',text)
-    return re.sub(r'(https://[^\s<>]+)',lambda m:'<a href="'+m.group(1)+'">'+m.group(1)+'</a>',text)
+    return re.sub(
+        r'\[([^\]]+)\]\((https://[^\s)]+)\)',
+        lambda match: f'<a href="{match[2]}">{match[1]}</a>',
+        text,
+    )
 parts=[];listing=None
 for line in source.splitlines():
     if line.startswith('#'):

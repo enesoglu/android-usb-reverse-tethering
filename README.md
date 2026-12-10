@@ -11,7 +11,7 @@
 
 USB Relay is a free, open-source **reverse tethering** app: use your computer's Ethernet or Wi-Fi internet on your Android phone through a data-capable USB cable. It is useful for **internet over USB**, **PC-to-Android internet sharing**, and **Ethernet-to-Android connectivity** when the phone's Wi-Fi is unavailable or unreliable.
 
-> **Public alpha:** download the Windows desktop app or the Linux and macOS terminal app. Throughput depends on the negotiated USB link, device scheduling and network conditions; a minimum speed or broad device compatibility is not guaranteed. [Current limitations](docs/verification.md).
+> **Public alpha:** download the Windows desktop app or the Linux and macOS terminal app. Throughput depends on the negotiated USB link, device scheduling and network conditions; a minimum speed or broad device compatibility is not guaranteed. [Current limitations](docs/verification.md). Main-branch changes awaiting a download appear under [Unreleased](CHANGELOG.md#unreleased).
 
 ![Windows to Android USB reverse tethering GUI with paired phones and connection controls](docs/images/desktop-preview.png)
 *Interface preview with sample device and traffic data; the displayed rates are not benchmark claims.*
@@ -88,7 +88,7 @@ No fixed speed is guaranteed. The current release reduces packet-processing over
 
 ### Will a paired phone reconnect automatically?
 
-Yes, after initial pairing and Android authorization, a trusted phone can reconnect when USB returns. Windows startup and tray options are available. Android permission revocation, force-stop, OEM power policies, or another VPN can require action on the phone.
+Yes, after initial pairing and Android authorization, a trusted phone can reconnect when USB returns. Windows startup and tray options are available. If Android force-stopped the companion, open it and select **Connect** on the computer or reconnect the cable. Android permission revocation, OEM power policies or another VPN can also require action on the phone.
 
 ## Alternatives compared
 
@@ -123,7 +123,7 @@ The app installs no network adapter, changes no Windows routing or Internet Conn
 
 ## Security and privacy
 
-The USB tunnel uses TLS 1.3, pinned public keys, and a fresh session nonce. Windows protects identity and pairing files with current-user DPAPI. Linux and macOS use owner-only filesystem permissions. Android keeps its client key in Keystore. PC-local and private-network destinations are blocked by default. The app has no telemetry, accounts, cloud relay, or advertising.
+The USB tunnel uses TLS 1.3, pinned public keys, and a fresh session nonce. Windows protects identity and pairing files with current-user DPAPI. Linux and macOS use owner-only filesystem permissions. Android keeps its client key in Keystore. Private-network destinations are blocked by default, and the PC itself stays blocked when LAN access is enabled. The next release also treats carrier NAT space (`100.64.0.0/10`) as private and refreshes the list of PC addresses during the session. The app has no telemetry, accounts, cloud relay, or advertising.
 
 This is **not an anonymity VPN**: phone traffic leaves through the computer's internet connection. Android may fall back to Wi-Fi or mobile data after disconnection unless you configure and verify its **Always-on VPN / Block connections without VPN** policy. No independent audit or certification is claimed. See the [threat model](docs/security.md), [privacy notes](PRIVACY.md), and [security reporting policy](SECURITY.md).
 

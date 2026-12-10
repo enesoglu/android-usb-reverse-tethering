@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- On Windows, use a newly saved ADB path for device discovery and later connections without restarting. An existing session releases its mapping with the ADB executable that opened it.
+- Require LAN access for carrier NAT addresses (`100.64.0.0/10`), including Tailscale destinations and DNS resolvers in that range. Refresh the PC's own addresses during sessions to block new flows to newly assigned interfaces.
+- Release idle UDP DNS flow slots sooner. Reuse a relay read buffer, reduce downlink packet copies, and request quick TCP acknowledgments on Android before reading when no data is buffered.
+- Start and stop the Android companion without waiting for the transient provisioning activity to draw, improving repeated connections on affected phones.
+- Coordinate Windows daemon shutdown with command writes and distinguish Android force-stop from other connection errors.
+
 ## 0.5.0-alpha.2
 
 - Add downloadable Linux and macOS terminal bundles for x86-64 and ARM64, with the signed Android companion and SHA-256 checksums.
