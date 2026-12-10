@@ -33,5 +33,12 @@ func (p Policy) allow(address netip.Addr, port uint16) bool {
 	if address.IsLoopback() || address.IsUnspecified() || address.IsMulticast() || address.IsLinkLocalUnicast() || (p.IsHostAddress != nil && p.IsHostAddress(address)) || address == broadcast {
 		return false
 	}
-	return (!address.IsPrivate() && !sharedAddressSpace.Contains(address)) || p.AllowLAN
+	return !IsPrivate(address) || p.AllowLAN
+}
+
+// IsPrivate reports addresses that need the Allow LAN preference: RFC 1918
+// private ranges and RFC 6598 shared address space (carrier NAT, Tailscale).
+func IsPrivate(address netip.Addr) bool {
+	address = address.Unmap()
+	return address.IsPrivate() || sharedAddressSpace.Contains(address)
 }

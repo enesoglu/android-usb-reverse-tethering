@@ -232,8 +232,21 @@ func TestForceStoppedAppSuppressesAutomaticReconnect(t *testing.T) {
 	m.retry["synthetic-phone"] = time.Time{}
 	m.mu.Unlock()
 	m.poll(ctx)
-	if f.count() != 1 {
-		t.Fatal("force-stopped app was retried automatically")
+	// start sets "connecting" before its goroutine runs, so this check needs no wait.
+	if got := m.Snapshot().State; got != "approval_required" {
+		t.Fatalf("force-stopped app was retried automatically: state %q", got)
+	}
+}
+func TestSharedAddressDNSNeedsLAN(t *testing.T) {
+	m, _, _ := fixture(t, false)
+	next := m.Snapshot().Settings
+	next.DNS, next.AllowLAN = "100.100.100.100", false
+	if m.SetSettings(next) == nil {
+		t.Fatal("DNS in 100.64.0.0/10 accepted while the relay would block it")
+	}
+	next.AllowLAN = true
+	if err := m.SetSettings(next); err != nil {
+		t.Fatalf("DNS in 100.64.0.0/10 refused with Allow LAN: %v", err)
 	}
 }
 func TestFailedSettingsSavePreservesConfiguration(t *testing.T) {

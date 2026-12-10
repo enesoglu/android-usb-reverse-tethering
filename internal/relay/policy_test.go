@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"context"
 	"errors"
 	"net"
 	"net/netip"
@@ -45,7 +46,9 @@ func TestHostAddressCacheRefreshes(t *testing.T) {
 	current := []net.Addr{&net.IPNet{IP: net.ParseIP("192.168.1.5"), Mask: net.CIDRMask(24, 32)}}
 	var lookupErr error
 	lookups := 0
-	cache := newHostAddressCache(time.Hour, func() ([]net.Addr, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cache := newHostAddressCache(ctx, time.Millisecond, func() ([]net.Addr, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		lookups++
@@ -54,57 +57,43 @@ func TestHostAddressCacheRefreshes(t *testing.T) {
 	set := func(addresses []net.Addr, err error) {
 		mu.Lock()
 		current, lookupErr = addresses, err
+		before := lookups
 		mu.Unlock()
+		// Wait until the timer has read the new state at least twice.
+		waitUntil(t, func() bool { mu.Lock(); defer mu.Unlock(); return lookups >= before+2 })
 	}
-	vpn := netip.MustParseAddr("100.101.102.103")
-	if !cache.Contains(netip.MustParseAddr("192.168.1.5")) || cache.Contains(vpn) {
+	host, vpn := netip.MustParseAddr("192.168.1.5"), netip.MustParseAddr("100.101.102.103")
+	if !cache.Contains(host) || cache.Contains(vpn) {
 		t.Fatal("initial snapshot is wrong")
 	}
+	// A new adapter is seen without any lookup having to trigger a refresh.
 	set([]net.Addr{&net.IPAddr{IP: net.ParseIP("100.101.102.103")}}, nil)
-	if cache.Contains(vpn) || lookups != 1 {
-		t.Fatalf("fresh snapshot was re-read: lookups=%d", lookups)
+	if !cache.Contains(vpn) || cache.Contains(host) {
+		t.Fatal("new adapter address was not picked up")
 	}
-	// The refresh runs in the background, so a stale lookup answers from the
-	// old snapshot and a later one sees the new adapters.
-	cache.maxAge = 0
-	deadline := time.Now().Add(2 * time.Second)
-	for !cache.Contains(vpn) || cache.Contains(netip.MustParseAddr("192.168.1.5")) {
-		if time.Now().After(deadline) {
-			t.Fatal("new adapter address was not picked up")
-		}
-		time.Sleep(time.Millisecond)
-	}
-	mu.Lock()
-	before := lookups
-	mu.Unlock()
 	set(nil, errors.New("enumeration failed"))
-	for {
-		cache.Contains(vpn)
-		mu.Lock()
-		failed := lookups > before
-		mu.Unlock()
-		if failed {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("failed refresh did not run")
-		}
-		time.Sleep(time.Millisecond)
-	}
-	cache.refresh.Lock() // wait for the failed refresh to store its snapshot
-	cache.refresh.Unlock()
 	if !cache.Contains(vpn) {
 		t.Fatal("failed refresh dropped known addresses")
 	}
-	var wg sync.WaitGroup
-	for range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for range 100 {
-				cache.Contains(vpn)
-			}
-		}()
+	// The timer stops with the session.
+	cancel()
+	time.Sleep(20 * time.Millisecond)
+	mu.Lock()
+	stopped := lookups
+	mu.Unlock()
+	time.Sleep(20 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if lookups != stopped {
+		t.Fatal("refresh kept running after the session ended")
 	}
-	wg.Wait()
+}
+
+func waitUntil(t *testing.T, condition func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); !condition(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("condition not reached")
+		}
+	}
 }

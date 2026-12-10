@@ -372,7 +372,7 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 	m.mu.Unlock()
 	// Re-read the PC's addresses during the session so adapters that appear
 	// later (VPN, WSL, Docker) stay unreachable from the phone.
-	hosts := relay.NewHostAddressCache(time.Second)
+	hosts := relay.NewHostAddressCache(ctx, time.Second)
 	policy := relay.Policy{AllowLAN: settings.AllowLAN, IsHostAddress: hosts.Contains, DiagnosticPorts: m.diagnosticPorts}
 	for {
 		conn, err := listener.Accept()
@@ -473,7 +473,7 @@ func (m *Manager) SetSettings(settings Settings) error {
 	}
 
 	address, err := netip.ParseAddr(settings.DNS)
-	if err != nil || !address.Is4() || address.IsLoopback() || address.IsUnspecified() || address.IsMulticast() || address.IsLinkLocalUnicast() || (!settings.AllowLAN && address.IsPrivate()) {
+	if err != nil || !address.Is4() || address.IsLoopback() || address.IsUnspecified() || address.IsMulticast() || address.IsLinkLocalUnicast() || (!settings.AllowLAN && relay.IsPrivate(address)) {
 		return errors.New("enter an allowed IPv4 DNS server")
 	}
 	m.mu.Lock()

@@ -1,76 +1,69 @@
 package relay
 
 import (
+	"context"
 	"net"
 	"net/netip"
-	"sync"
 	"sync/atomic"
 	"time"
 )
 
-// HostAddressCache reports whether an address belongs to this PC. It re-reads
-// the interface list at most once per maxAge, so adapters that come up during a
-// session (VPN, WSL, Docker) are blocked too. It is safe for concurrent use; a
-// lookup with a fresh snapshot costs one atomic load and one map read.
+// HostAddressCache reports whether an address belongs to this PC. A background
+// timer re-reads the interface list every interval, so adapters that come up
+// during a session (VPN, WSL, Docker) are blocked within about one interval.
+// Lookups never wait on a read: they cost one atomic load and one map read.
 type HostAddressCache struct {
-	maxAge   time.Duration
-	lookup   func() ([]net.Addr, error)
-	snapshot atomic.Pointer[hostSnapshot]
-	refresh  sync.Mutex
+	lookup    func() ([]net.Addr, error)
+	addresses atomic.Pointer[map[netip.Addr]bool]
 }
 
-type hostSnapshot struct {
-	addresses map[netip.Addr]bool
-	read      time.Time
+// NewHostAddressCache reads the PC's interface addresses now and again every
+// interval until ctx ends.
+func NewHostAddressCache(ctx context.Context, interval time.Duration) *HostAddressCache {
+	return newHostAddressCache(ctx, interval, net.InterfaceAddrs)
 }
 
-// NewHostAddressCache reads the PC's interface addresses now and refreshes them
-// on demand when the last read is older than maxAge.
-func NewHostAddressCache(maxAge time.Duration) *HostAddressCache {
-	return newHostAddressCache(maxAge, net.InterfaceAddrs)
-}
-
-func newHostAddressCache(maxAge time.Duration, lookup func() ([]net.Addr, error)) *HostAddressCache {
-	cache := &HostAddressCache{maxAge: maxAge, lookup: lookup}
-	cache.reload(nil)
+func newHostAddressCache(ctx context.Context, interval time.Duration, lookup func() ([]net.Addr, error)) *HostAddressCache {
+	cache := &HostAddressCache{lookup: lookup}
+	cache.reload()
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				cache.reload()
+			}
+		}
+	}()
 	return cache
 }
 
 // Contains reports whether address is currently assigned to a local interface.
 func (c *HostAddressCache) Contains(address netip.Addr) bool {
-	current := c.snapshot.Load()
-	if time.Since(current.read) > c.maxAge && c.refresh.TryLock() {
-		// Refresh in the background: the UDP forwarder calls this inline on
-		// the phone's packet read loop, which must not wait for a slow
-		// interface enumeration. Callers use the previous snapshot meanwhile.
-		go func() {
-			defer c.refresh.Unlock()
-			if c.snapshot.Load() == current {
-				c.reload(current)
-			}
-		}()
-	}
-	return current.addresses[address.Unmap()]
+	return (*c.addresses.Load())[address.Unmap()]
 }
 
-// reload replaces the snapshot. A failed read keeps the previous addresses.
-func (c *HostAddressCache) reload(previous *hostSnapshot) {
-	next := &hostSnapshot{addresses: map[netip.Addr]bool{}, read: time.Now()}
-	if addresses, err := c.lookup(); err == nil {
-		for _, raw := range addresses {
-			var ip net.IP
-			switch value := raw.(type) {
-			case *net.IPNet:
-				ip = value.IP
-			case *net.IPAddr:
-				ip = value.IP
-			}
-			if address, ok := netip.AddrFromSlice(ip); ok {
-				next.addresses[address.Unmap()] = true
-			}
-		}
-	} else if previous != nil {
-		next.addresses = previous.addresses
+// reload replaces the address set. A failed read keeps the previous addresses.
+func (c *HostAddressCache) reload() {
+	addresses, err := c.lookup()
+	if err != nil && c.addresses.Load() != nil {
+		return
 	}
-	c.snapshot.Store(next)
+	next := map[netip.Addr]bool{}
+	for _, raw := range addresses {
+		var ip net.IP
+		switch value := raw.(type) {
+		case *net.IPNet:
+			ip = value.IP
+		case *net.IPAddr:
+			ip = value.IP
+		}
+		if address, ok := netip.AddrFromSlice(ip); ok {
+			next[address.Unmap()] = true
+		}
+	}
+	c.addresses.Store(&next)
 }
