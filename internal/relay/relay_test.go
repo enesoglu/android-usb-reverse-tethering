@@ -350,3 +350,76 @@ func TestInvalidNegotiatedMTU(t *testing.T) {
 		phone.Close()
 	}
 }
+
+func TestDNSFlowsUseShortIdleLimit(t *testing.T) {
+	if udpIdleLimit(53) != dnsIdleLimit || udpIdleLimit(443) != udpDefaultIdleLimit || dnsIdleLimit > 15*time.Second {
+		t.Fatal("UDP idle limits are not split by destination port")
+	}
+}
+
+func TestBridgeClosesIdleFlow(t *testing.T) {
+	phone, left := net.Pipe()
+	right, internet := net.Pipe()
+	defer phone.Close()
+	defer internet.Close()
+	const limit = 150 * time.Millisecond
+	done := make(chan struct{})
+	start := time.Now()
+	go func() { bridge(context.Background(), left, right, true, limit); close(done) }()
+	go phone.Write([]byte("query"))
+	reply := make([]byte, 16)
+	if n, err := internet.Read(reply); err != nil || string(reply[:n]) != "query" {
+		t.Fatalf("datagram not bridged: %q %v", reply[:n], err)
+	}
+	select {
+	case <-done:
+		if elapsed := time.Since(start); elapsed < limit {
+			t.Fatalf("flow closed after %v, before the %v idle limit", elapsed, limit)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("idle flow was not closed")
+	}
+}
+
+func TestWritePacketBufferMatchesWritePacket(t *testing.T) {
+	payload := buffer.MakeWithData(bytes.Repeat([]byte{0xaa}, 700))
+	payload.Append(buffer.NewViewWithData(bytes.Repeat([]byte{0xbb}, 300)))
+	packet := stack.NewPacketBuffer(stack.PacketBufferOptions{ReserveHeaderBytes: 60, Payload: payload})
+	defer packet.DecRef()
+	header := packet.NetworkHeader().Push(20)
+	for i := range header {
+		header[i] = byte(i + 1)
+	}
+	view := packet.ToView()
+	defer view.Release()
+	var want bytes.Buffer
+	if err := WritePacket(&want, view.AsSlice()); err != nil {
+		t.Fatal(err)
+	}
+	var got bytes.Buffer
+	writer := bufio.NewWriter(&got)
+	size, err := writePacketBuffer(writer, packet)
+	if err != nil || writer.Flush() != nil {
+		t.Fatal(err)
+	}
+	if size != 1020 || !bytes.Equal(got.Bytes(), want.Bytes()) {
+		t.Fatalf("size %d, frames differ: got %d bytes, want %d", size, got.Len(), want.Len())
+	}
+}
+
+func TestReadPacketIntoReusesScratch(t *testing.T) {
+	var wire bytes.Buffer
+	for _, size := range []int{40, 28} {
+		packet := make([]byte, size)
+		packet[0] = 0x45
+		binary.BigEndian.PutUint16(packet[2:4], uint16(size))
+		WritePacket(&wire, packet)
+	}
+	scratch := make([]byte, MTU)
+	for _, size := range []int{40, 28} {
+		data, err := readPacketInto(&wire, scratch, MTU)
+		if err != nil || len(data) != size || &data[0] != &scratch[0] {
+			t.Fatalf("size %d: len %d err %v, reused %v", size, len(data), err, err == nil && &data[0] == &scratch[0])
+		}
+	}
+}

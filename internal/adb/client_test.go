@@ -3,6 +3,7 @@
 package adb
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -84,5 +85,40 @@ func TestPublicCompanionUsesSeparateAppIDAndExistingClassNamespace(t *testing.T)
 	development := &Client{}
 	if development.packageName() != Package {
 		t.Fatal("development identity changed")
+	}
+}
+
+func TestExePathChangesADBAtRuntime(t *testing.T) {
+	var zero Client
+	if got := zero.adbPath(); got != Find() {
+		t.Fatalf("nil path = %q, want Find() = %q", got, Find())
+	}
+	configured := filepath.Join(t.TempDir(), executableName)
+	c := &Client{Path: NewExePath("")}
+	copied := *c
+	c.Path.Set(configured)
+	if got := copied.adbPath(); got != configured {
+		t.Fatalf("copy of the client sees %q, want %q", got, configured)
+	}
+	c.Path.Set("")
+	if got := c.adbPath(); got != Find() {
+		t.Fatalf("cleared path = %q, want Find() = %q", got, Find())
+	}
+	c.Path.Set(executableName)
+	if _, err := c.run(context.Background(), "", "version"); err == nil || err.Error() != adbNotFound {
+		t.Fatalf("relative path error = %v", err)
+	}
+}
+
+func TestADBOutputIsBounded(t *testing.T) {
+	var output adbOutput
+	if n, err := output.Write(make([]byte, maxADBOutput)); n != maxADBOutput || err != nil {
+		t.Fatalf("output at the limit: wrote %d, error %v", n, err)
+	}
+	if n, err := output.Write([]byte("extra")); n != 0 || err != errADBOutputLimit {
+		t.Fatalf("output over the limit: wrote %d, error %v", n, err)
+	}
+	if !output.exceeded || output.buffer.Len() != maxADBOutput {
+		t.Fatal("overflow was not detected before buffering")
 	}
 }

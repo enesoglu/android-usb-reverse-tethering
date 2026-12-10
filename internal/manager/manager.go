@@ -25,7 +25,6 @@ import (
 type Backend interface {
 	List(context.Context) ([]adb.Device, error)
 	Prepare(context.Context, adb.Device, adb.Provision, bool) (func(), error)
-	Stop(adb.Device)
 	USBState(context.Context, string) (string, error)
 	SetUSBFunction(context.Context, string, string) error
 	TetherInternet(context.Context, string) (online, otherRoute bool)
@@ -333,7 +332,7 @@ func (m *Manager) start(device adb.Device, remember, automatic bool) {
 				m.state = "error"
 				m.message = err.Error()
 			}
-			if automatic && err.Error() == "phone app was force-stopped; open it or connect manually" {
+			if automatic && errors.Is(err, adb.ErrForceStopped) {
 				m.suppressed[device.Serial] = true
 				m.state = "approval_required"
 				m.message = err.Error()
@@ -359,7 +358,6 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 		return err
 	}
 	defer cleanup()
-	defer m.backend.Stop(s.device)
 	startup, cancelStartup := context.WithTimeout(ctx, startupTimeout)
 	defer cancelStartup()
 	stopWaiting := context.AfterFunc(startup, func() { listener.Close() })
@@ -370,15 +368,10 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 		m.message = "Approve the VPN on your phone if prompted"
 	}
 	m.mu.Unlock()
-	hosts := map[netip.Addr]bool{}
-	if addresses, e := net.InterfaceAddrs(); e == nil {
-		for _, raw := range addresses {
-			if prefix, e := netip.ParsePrefix(raw.String()); e == nil {
-				hosts[prefix.Addr().Unmap()] = true
-			}
-		}
-	}
-	policy := relay.Policy{AllowLAN: settings.AllowLAN, HostAddresses: hosts, DiagnosticPorts: m.diagnosticPorts}
+	// Re-read the PC's addresses during the session so adapters that appear
+	// later (VPN, WSL, Docker) stay unreachable from the phone.
+	hosts := relay.NewHostAddressCache(ctx, time.Second)
+	policy := relay.Policy{AllowLAN: settings.AllowLAN, IsHostAddress: hosts.Contains, DiagnosticPorts: m.diagnosticPorts}
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -478,7 +471,7 @@ func (m *Manager) SetSettings(settings Settings) error {
 	}
 
 	address, err := netip.ParseAddr(settings.DNS)
-	if err != nil || !address.Is4() || address.IsLoopback() || address.IsUnspecified() || address.IsMulticast() || address.IsLinkLocalUnicast() || (!settings.AllowLAN && address.IsPrivate()) {
+	if err != nil || !address.Is4() || address.IsLoopback() || address.IsUnspecified() || address.IsMulticast() || address.IsLinkLocalUnicast() || (!settings.AllowLAN && relay.IsPrivate(address)) {
 		return errors.New("enter an allowed IPv4 DNS server")
 	}
 	m.mu.Lock()
