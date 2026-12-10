@@ -25,6 +25,6 @@ The first public release is an alpha and is not Windows code-signed. Do not clai
 
 ## Publish
 
-Update version.json, the desktop version, Android version code and CHANGELOG. Commit only reviewed source, confirm CI is green, then push a matching `v<version>` tag. The release workflow validates the tag/version match, builds signed artifacts, attests their provenance when available, and publishes a GitHub prerelease. The release page links the matching source, guides, checksums and APK certificate.
+Update `version.json`, the desktop version, and Android version code. Move the relevant **Unreleased** changes into the version section in `CHANGELOG.md`, and update `docs/RELEASE-NOTES.md` for that version. Run `python scripts/check-publication.py` before tagging. Commit only reviewed source, confirm CI is green, then push a matching `v<version>` tag. The release workflow validates the tag/version match, builds signed artifacts, attests their provenance when available, and publishes a GitHub prerelease. The release page links the matching source, guides, checksums and APK certificate.
 
 No private notes, local reports, signing files, Google SDK ZIP or user state may enter a source commit or release archive. `packaging/public-docs.txt` explicitly lists the documentation shipped with binaries.

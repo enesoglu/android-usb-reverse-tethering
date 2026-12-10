@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 from html.parser import HTMLParser
+from urllib.parse import urlsplit
 
 root=Path(__file__).resolve().parent.parent
 command=['git','ls-files','--cached','--others','--exclude-standard']
@@ -50,19 +51,77 @@ for workflow in (root/'.github/workflows').iterdir():
             failures.append('Unpinned action in '+workflow.name+': '+action)
         elif action_lock.get(pin[1]) != {'sha':pin[2],'version':version}:
             failures.append('Action pin differs from lockfile in '+workflow.name+': '+action)
-class GuideParser(HTMLParser):
-    def __init__(self):super().__init__();self.ids=set();self.links=[]
-    def handle_starttag(self,tag,attrs):
-        attrs=dict(attrs)
-        if 'id' in attrs:self.ids.add(attrs['id'])
-        if tag=='a':self.links.append(attrs.get('href',''))
-guide=GuideParser();guide.feed((root/'docs/START-HERE.html').read_text(encoding='utf-8'))
-for link in guide.links:
-    if link.startswith('#') and link[1:] not in guide.ids:failures.append('Broken offline guide anchor: '+link)
-if not any(link.startswith('https://github.com/enesoglu/android-usb-reverse-tethering/releases') for link in guide.links):failures.append('Offline download link was not rendered correctly')
-article_check=subprocess.run([sys.executable,str(root/'scripts/render-engineering.py'),'--check'],cwd=root)
-if article_check.returncode:failures.append('Engineering article render mismatch')
+class PublicHTMLParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = set()
+        self.references = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if "id" in attrs:
+            self.ids.add(attrs["id"])
+        if tag == "a" or (tag == "link" and attrs.get("rel") == "icon"):
+            self.references.append(attrs.get("href", ""))
+        if tag == "img":
+            self.references.append(attrs.get("src", ""))
+
+
+pages = {}
+for name in ("docs/START-HERE.html", "site/index.html", "site/engineering.html"):
+    path = root / name
+    if not path.is_file():
+        failures.append("Missing public HTML: " + name)
+        continue
+    page = PublicHTMLParser()
+    page.feed(path.read_text(encoding="utf-8"))
+    pages[path] = page
+
+# Pages copies these two assets into the published site.
+site_assets = {
+    root / "site/desktop-preview.png": root / "docs/images/desktop-preview.png",
+    root / "site/usb-relay.ico": root / "desktop/UsbRelay/Assets/usb-relay.ico",
+}
+for path, page in pages.items():
+    for reference in page.references:
+        link = urlsplit(reference)
+        if link.scheme or link.netloc:
+            continue
+        target = (path.parent / link.path).resolve() if link.path else path
+        if target.is_dir():
+            target /= "index.html"
+        asset = site_assets.get(target, target)
+        if not reference or not target.is_relative_to(root) or not asset.is_file():
+            failures.append(f"Broken local HTML reference in {path.relative_to(root)}: {reference}")
+        elif link.fragment and target in pages and link.fragment not in pages[target].ids:
+            failures.append(f"Broken HTML anchor in {path.relative_to(root)}: {reference}")
+
+offline = pages.get(root / "docs/START-HERE.html")
+if offline and "https://github.com/enesoglu/android-usb-reverse-tethering/releases" not in offline.references:
+    failures.append("Offline guide download link is missing")
+
+for renderer in ("render-guide.py", "render-engineering.py"):
+    check = subprocess.run([sys.executable, str(root / "scripts" / renderer), "--check"], cwd=root)
+    if check.returncode:
+        failures.append("HTML render mismatch: " + renderer)
+
+public_docs = (root / "packaging/public-docs.txt").read_text(encoding="utf-8").splitlines()
+tracked = set(subprocess.check_output(["git", "ls-files"], cwd=root, text=True).splitlines())
+for name in public_docs:
+    if not name.startswith("docs/") or name not in tracked or not (root / name).is_file():
+        failures.append("Invalid packaged documentation: " + name)
+for name in ("docs/INSTALLATION.md", "docs/INSTALLATION-CLI.md", "docs/START-HERE.html", "docs/RELEASE-NOTES.md"):
+    if name not in public_docs:
+        failures.append("Missing packaged documentation: " + name)
+
+version = json.loads((root / "version.json").read_text(encoding="utf-8"))["version"]
+notes = (root / "docs/RELEASE-NOTES.md").read_text(encoding="utf-8").splitlines()
+changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+if not notes or notes[0] != f"# USB Relay {version}":
+    failures.append("Release notes heading does not match version.json")
+if f"## {version}" not in changelog:
+    failures.append("CHANGELOG has no entry for the version in version.json")
 if failures:
     for failure in failures:print('FAIL: '+failure)
     raise SystemExit(1)
-print('PASS: English publication files, local links, pinned dependencies, private-file exclusion and offline guide')
+print("PASS: published HTML and links, packaged docs, release version, action pins and private-file exclusion")
