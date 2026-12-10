@@ -86,3 +86,11 @@ func TestPublicCompanionUsesSeparateAppIDAndExistingClassNamespace(t *testing.T)
 		t.Fatal("development identity changed")
 	}
 }
+
+func TestProvisionScriptDoesNotWaitForTrampolineLaunch(t *testing.T) {
+	got := provisionScript("dev.usbreverse.lab/.ProvisionActivity", "e30=")
+	want := "am start -f 0x18000000 -n dev.usbreverse.lab/.ProvisionActivity --es config 'e30='\n"
+	if got != want {
+		t.Fatalf("provision script\n got %q\nwant %q", got, want)
+	}
+}

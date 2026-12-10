@@ -198,8 +198,7 @@ func (c *Client) Prepare(ctx context.Context, device Device, config Provision, a
 	raw, _ := json.Marshal(config)
 	encoded := base64.StdEncoding.EncodeToString(raw)
 	// Only base64 enters the device shell. No session secret appears in host argv.
-	script := fmt.Sprintf("am start -W -f 0x18000000 -n %s --es config '%s'\n", c.provisionComponent(), encoded)
-	output, err := run(script, "shell", "sh")
+	output, err := run(provisionScript(c.provisionComponent(), encoded), "shell", "sh")
 	if err != nil || strings.Contains(output, "Exception") || strings.Contains(output, "Error:") || strings.Contains(output, "Warning: Activity not started") {
 		cleanup()
 		return nil, errors.New("companion provisioning failed; update the Android app")
@@ -211,7 +210,19 @@ func (c *Client) Prepare(ctx context.Context, device Device, config Provision, a
 func (c *Client) Stop(device Device) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	c.run(ctx, "", "-t", device.Transport, "shell", "am", "start", "-W", "-f", "0x18000000", "-n", c.provisionComponent(), "--ez", "stop", "true")
+	c.run(ctx, "", "-t", device.Transport, "shell", "am", "start", "-f", launchFlags, "-n", c.provisionComponent(), "--ez", "stop", "true")
+}
+
+// launchFlags is FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_MULTIPLE_TASK.
+const launchFlags = "0x18000000"
+
+// provisionScript starts ProvisionActivity without -W. The activity finishes in
+// onCreate without drawing, so on some phones (seen on MIUI) am start -W waits
+// until the 70 s limit or prints "Activity not started" even though the start
+// worked. Without -W, am still prints real start errors, and a phone that never
+// connects is caught by the session startup timeout.
+func provisionScript(component, encoded string) string {
+	return fmt.Sprintf("am start -f %s -n %s --es config '%s'\n", launchFlags, component, encoded)
 }
 
 // usbSelection authenticates a selected serial against ADB's USB transport.
