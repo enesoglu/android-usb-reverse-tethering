@@ -17,11 +17,12 @@ import (
 )
 
 func (c *Client) tetherCommand(ctx context.Context, serial string, args ...string) (string, error) {
-	usb, err := c.run(ctx, "", "-d", "get-serialno")
+	exe := c.adbPath()
+	usb, err := runADB(ctx, exe, "", "-d", "get-serialno")
 	if err != nil || !validSerial.MatchString(serial) || strings.TrimSpace(usb) != serial {
 		return "", errors.New("connect the selected phone directly over USB")
 	}
-	return c.run(ctx, "", append([]string{"-s", serial}, args...)...)
+	return runADB(ctx, exe, "", append([]string{"-s", serial}, args...)...)
 }
 
 // USBState reads the USB configuration actually applied by the device.

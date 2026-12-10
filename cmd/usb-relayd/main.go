@@ -73,18 +73,23 @@ func main() {
 		fail("Protected settings could not be unlocked. No pairing was reset.")
 		return
 	}
-	if *adbPath == "" {
-		if config.Settings.ADBPath != "" {
-			*adbPath = config.Settings.ADBPath
-		} else {
-			*adbPath = adb.Find()
+	// An explicit -adb flag pins the path; otherwise the saved preference wins.
+	adbFor := func(settings manager.Settings) string {
+		if *adbPath != "" {
+			return *adbPath
 		}
+		return settings.ADBPath
 	}
 	if *assets == "" {
 		exe, _ := os.Executable()
 		*assets = filepath.Dir(exe)
 	}
-	backend := &adb.Client{Path: *adbPath, AppPackage: *companionPackage, APK: filepath.Join(*assets, "usb-transfer-lab.apk")}
+	exe := adbFor(config.Settings)
+	if exe == "" {
+		exe = adb.Find()
+	}
+	adbExe := adb.NewExePath(exe)
+	backend := &adb.Client{Path: adbExe, AppPackage: *companionPackage, APK: filepath.Join(*assets, "usb-transfer-lab.apk")}
 	controller := manager.New(backend, host, config, func(value manager.Config) error { return private.Save(path, value) })
 	if *diagnosticPorts != "" {
 		var ports []uint16
@@ -140,7 +145,9 @@ func main() {
 		case "forget":
 			err = controller.Forget(request.Serial)
 		case "settings":
-			err = controller.SetSettings(request.Settings)
+			if err = controller.SetSettings(request.Settings); err == nil {
+				adbExe.Set(adbFor(request.Settings))
+			}
 		case "snapshot":
 		case "shutdown":
 			cancel()

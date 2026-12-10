@@ -23,6 +23,7 @@ type fakeADB struct {
 	phone          identity.Identity
 	calls, cleaned int
 	skipPhone      bool
+	prepareErr     error
 	client         *tls.Conn
 	usbState       string
 	usbChanges     int
@@ -36,7 +37,6 @@ func (f *fakeADB) List(context.Context) ([]adb.Device, error) {
 	defer f.mu.Unlock()
 	return append([]adb.Device{}, f.devices...), nil
 }
-func (f *fakeADB) Stop(adb.Device) {}
 func (f *fakeADB) USBState(context.Context, string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -70,8 +70,11 @@ func (f *fakeADB) TetherInternet(context.Context, string) (bool, bool) { return 
 func (f *fakeADB) Prepare(ctx context.Context, d adb.Device, p adb.Provision, automatic bool) (func(), error) {
 	f.mu.Lock()
 	f.calls++
-	phone, skipPhone := f.phone, f.skipPhone
+	phone, skipPhone, prepareErr := f.phone, f.skipPhone, f.prepareErr
 	f.mu.Unlock()
+	if prepareErr != nil {
+		return nil, prepareErr
+	}
 	cleanup := func() { f.mu.Lock(); f.cleaned++; f.mu.Unlock() }
 	if skipPhone {
 		return cleanup, nil
@@ -214,6 +217,35 @@ func TestChangedIdentityFailsClosed(t *testing.T) {
 	}
 	if m.Snapshot().Trusted[0].Pin == other.Pin {
 		t.Fatal("changed identity silently trusted")
+	}
+}
+func TestForceStoppedAppSuppressesAutomaticReconnect(t *testing.T) {
+	m, f, ctx := fixture(t, true)
+	f.prepareErr = adb.ErrForceStopped
+	m.poll(ctx)
+	waitFor(t, func() bool { return m.Snapshot().State == "approval_required" })
+	if got := m.Snapshot().Message; got != adb.ErrForceStopped.Error() {
+		t.Fatalf("message = %q, want %q", got, adb.ErrForceStopped.Error())
+	}
+	m.mu.Lock()
+	m.retry["synthetic-phone"] = time.Time{}
+	m.mu.Unlock()
+	m.poll(ctx)
+	// start sets "connecting" before its goroutine runs, so this check needs no wait.
+	if got := m.Snapshot().State; got != "approval_required" {
+		t.Fatalf("force-stopped app was retried automatically: state %q", got)
+	}
+}
+func TestSharedAddressDNSNeedsLAN(t *testing.T) {
+	m, _, _ := fixture(t, false)
+	next := m.Snapshot().Settings
+	next.DNS, next.AllowLAN = "100.100.100.100", false
+	if m.SetSettings(next) == nil {
+		t.Fatal("DNS in 100.64.0.0/10 accepted while the relay would block it")
+	}
+	next.AllowLAN = true
+	if err := m.SetSettings(next); err != nil {
+		t.Fatalf("DNS in 100.64.0.0/10 refused with Allow LAN: %v", err)
 	}
 }
 func TestFailedSettingsSavePreservesConfiguration(t *testing.T) {

@@ -211,5 +211,3 @@ func (e *endpoint) WritePackets(packets stack.PacketBufferList) (int, tcpip.Erro
 	}
 	return n, nil
 }
-
-func (q *fairQueue) empty() bool { q.mu.Lock(); defer q.mu.Unlock(); return q.count == 0 }
