@@ -40,20 +40,21 @@ func newHostAddressCache(maxAge time.Duration, lookup func() ([]net.Addr, error)
 func (c *HostAddressCache) Contains(address netip.Addr) bool {
 	current := c.snapshot.Load()
 	if time.Since(current.read) > c.maxAge && c.refresh.TryLock() {
-		// One caller refreshes; concurrent callers keep using the previous
-		// snapshot instead of queueing behind a slow interface enumeration.
-		if latest := c.snapshot.Load(); latest == current {
-			current = c.reload(current)
-		} else {
-			current = latest
-		}
-		c.refresh.Unlock()
+		// Refresh in the background: the UDP forwarder calls this inline on
+		// the phone's packet read loop, which must not wait for a slow
+		// interface enumeration. Callers use the previous snapshot meanwhile.
+		go func() {
+			defer c.refresh.Unlock()
+			if c.snapshot.Load() == current {
+				c.reload(current)
+			}
+		}()
 	}
 	return current.addresses[address.Unmap()]
 }
 
 // reload replaces the snapshot. A failed read keeps the previous addresses.
-func (c *HostAddressCache) reload(previous *hostSnapshot) *hostSnapshot {
+func (c *HostAddressCache) reload(previous *hostSnapshot) {
 	next := &hostSnapshot{addresses: map[netip.Addr]bool{}, read: time.Now()}
 	if addresses, err := c.lookup(); err == nil {
 		for _, raw := range addresses {
@@ -72,5 +73,4 @@ func (c *HostAddressCache) reload(previous *hostSnapshot) *hostSnapshot {
 		next.addresses = previous.addresses
 	}
 	c.snapshot.Store(next)
-	return next
 }

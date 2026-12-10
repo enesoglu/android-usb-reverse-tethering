@@ -64,13 +64,35 @@ func TestHostAddressCacheRefreshes(t *testing.T) {
 	if cache.Contains(vpn) || lookups != 1 {
 		t.Fatalf("fresh snapshot was re-read: lookups=%d", lookups)
 	}
+	// The refresh runs in the background, so a stale lookup answers from the
+	// old snapshot and a later one sees the new adapters.
 	cache.maxAge = 0
-	time.Sleep(time.Millisecond)
-	if !cache.Contains(vpn) || cache.Contains(netip.MustParseAddr("192.168.1.5")) {
-		t.Fatal("new adapter address was not picked up")
+	deadline := time.Now().Add(2 * time.Second)
+	for !cache.Contains(vpn) || cache.Contains(netip.MustParseAddr("192.168.1.5")) {
+		if time.Now().After(deadline) {
+			t.Fatal("new adapter address was not picked up")
+		}
+		time.Sleep(time.Millisecond)
 	}
+	mu.Lock()
+	before := lookups
+	mu.Unlock()
 	set(nil, errors.New("enumeration failed"))
-	time.Sleep(time.Millisecond)
+	for {
+		cache.Contains(vpn)
+		mu.Lock()
+		failed := lookups > before
+		mu.Unlock()
+		if failed {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("failed refresh did not run")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cache.refresh.Lock() // wait for the failed refresh to store its snapshot
+	cache.refresh.Unlock()
 	if !cache.Contains(vpn) {
 		t.Fatal("failed refresh dropped known addresses")
 	}
