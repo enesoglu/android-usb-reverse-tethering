@@ -50,7 +50,7 @@ func run(ctx context.Context, args []string, output, diagnostic io.Writer) error
 		return err
 	}
 	if flags.NArg() == 1 && flags.Arg(0) == "devices" {
-		client := &adb.Client{Path: *adbPath}
+		client := &adb.Client{Path: adb.NewExePath(*adbPath)}
 		devices, err := client.List(ctx)
 		if err != nil {
 			return err
@@ -122,7 +122,7 @@ func run(ctx context.Context, args []string, output, diagnostic io.Writer) error
 		return err
 	}
 	defer os.Remove(bundle)
-	client := &selectedADB{Client: adb.Client{Path: *adbPath, APK: bundle, AppPackage: packageName}, serial: serial}
+	client := &selectedADB{Client: adb.Client{Path: adb.NewExePath(*adbPath), APK: bundle, AppPackage: packageName}, serial: serial}
 	devices, err := client.List(ctx)
 	if err != nil {
 		return err

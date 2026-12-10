@@ -23,6 +23,7 @@ type fakeADB struct {
 	phone          identity.Identity
 	calls, cleaned int
 	skipPhone      bool
+	prepareErr     error
 	client         *tls.Conn
 	usbState       string
 	usbChanges     int
@@ -70,8 +71,11 @@ func (f *fakeADB) TetherInternet(context.Context, string) (bool, bool) { return 
 func (f *fakeADB) Prepare(ctx context.Context, d adb.Device, p adb.Provision, automatic bool) (func(), error) {
 	f.mu.Lock()
 	f.calls++
-	phone, skipPhone := f.phone, f.skipPhone
+	phone, skipPhone, prepareErr := f.phone, f.skipPhone, f.prepareErr
 	f.mu.Unlock()
+	if prepareErr != nil {
+		return nil, prepareErr
+	}
 	cleanup := func() { f.mu.Lock(); f.cleaned++; f.mu.Unlock() }
 	if skipPhone {
 		return cleanup, nil
@@ -214,6 +218,22 @@ func TestChangedIdentityFailsClosed(t *testing.T) {
 	}
 	if m.Snapshot().Trusted[0].Pin == other.Pin {
 		t.Fatal("changed identity silently trusted")
+	}
+}
+func TestForceStoppedAppSuppressesAutomaticReconnect(t *testing.T) {
+	m, f, ctx := fixture(t, true)
+	f.prepareErr = adb.ErrForceStopped
+	m.poll(ctx)
+	waitFor(t, func() bool { return m.Snapshot().State == "approval_required" })
+	if got := m.Snapshot().Message; got != adb.ErrForceStopped.Error() {
+		t.Fatalf("message = %q, want %q", got, adb.ErrForceStopped.Error())
+	}
+	m.mu.Lock()
+	m.retry["synthetic-phone"] = time.Time{}
+	m.mu.Unlock()
+	m.poll(ctx)
+	if f.count() != 1 {
+		t.Fatal("force-stopped app was retried automatically")
 	}
 }
 func TestFailedSettingsSavePreservesConfiguration(t *testing.T) {
