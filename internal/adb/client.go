@@ -264,22 +264,44 @@ func (c *Client) Prepare(ctx context.Context, device Device, config Provision, a
 	raw, _ := json.Marshal(config)
 	encoded := base64.StdEncoding.EncodeToString(raw)
 	// Only base64 enters the device shell. No session secret appears in host argv.
-	output, err := run(provisionScript(c.provisionComponent(), encoded), "shell", "sh")
-	if err != nil || strings.Contains(output, "Exception") || strings.Contains(output, "Error:") || strings.Contains(output, "Warning: Activity not started") {
-		cleanup()
-		return nil, errors.New("companion provisioning failed; update the Android app")
+	output, err := run(backgroundProvisionScript(c.providerURI(), encoded), "shell", "sh")
+	if err == nil && backgroundProvisioned(output) {
+		if !config.Background {
+			// Show the controls for a connection started by hand. The VPN runs
+			// without them, so a refused start (a pinned app) is not an error.
+			run("", "shell", "am", "start", "-n", c.packageName()+"/"+Package+".MainActivity")
+		}
+	} else {
+		output, err = run(provisionScript(c.provisionComponent(), encoded), "shell", "sh")
+		if err != nil || strings.Contains(output, "Exception") || strings.Contains(output, "Error:") || strings.Contains(output, "Warning: Activity not started") {
+			cleanup()
+			return nil, errors.New("companion provisioning failed; update the Android app")
+		}
 	}
 	return func() {
-		stopCompanion(exe, device, c.provisionComponent())
+		stopCompanion(exe, device, c.providerURI())
 		cleanup()
 	}, nil
 }
 
 // stopCompanion requests a graceful disconnect without force-stopping the package.
-func stopCompanion(exe string, device Device, component string) {
+func stopCompanion(exe string, device Device, uri string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	runADB(ctx, exe, "", "-t", device.Transport, "shell", "am", "start", "-f", launchFlags, "-n", component, "--ez", "stop", "true")
+	runADB(ctx, exe, "", "-t", device.Transport, "shell", "content", "call", "--uri", uri, "--method", "stop")
+}
+
+// backgroundProvisionScript provisions through the companion's content provider.
+// It opens no activity: Android refuses one while another app is pinned to the
+// screen, and shows the unpin instructions on every attempt.
+func backgroundProvisionScript(uri, encoded string) string {
+	return fmt.Sprintf("content call --uri %s --method provision --extra 'config:s:%s'\n", uri, encoded)
+}
+
+// backgroundProvisioned reports whether the companion accepted the configuration.
+// Anything else (VPN approval needed, an error) goes through ProvisionActivity.
+func backgroundProvisioned(output string) bool {
+	return strings.Contains(output, "{result=started}") || strings.Contains(output, "{result=suppressed}")
 }
 
 // launchFlags is FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_MULTIPLE_TASK.
@@ -327,6 +349,9 @@ func (c *Client) packageName() string {
 		return PublicPackage
 	}
 	return Package
+}
+func (c *Client) providerURI() string {
+	return "content://" + c.packageName() + ".diagnostics"
 }
 func (c *Client) provisionComponent() string {
 	return c.packageName() + "/" + Package + ".ProvisionActivity"
