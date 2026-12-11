@@ -1,25 +1,99 @@
 name: CI
 on:
   push:
-    branches: [main, 'codex/**']
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  publication-checks:
+  changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Skip code jobs when a pull request only touches docs or the site
+        id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then echo code=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          changed=$(git diff --name-only "$BASE_SHA"...HEAD)
+          echo "$changed"
+          docs='^(site/|docs/[^/]+\.md$|docs/images/|[^/]+\.md$|\.github/ISSUE_TEMPLATE/|\.github/pull_request_template\.md$)'
+          if [ -n "$changed" ] && ! echo "$changed" | grep -qvE "$docs"; then code=false; else code=true; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
       - name: Verify public documentation and site
         run: python scripts/check-publication.py
-  windows-checks:
+      - name: Check workflows
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - name: Check Go formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "Run gofmt -w on:"; echo "$unformatted"; exit 1; fi
+      - name: Go vet and staticcheck (Linux and Windows code)
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          # ST1005 is off: several error strings are user-facing sentences.
+          for goos in linux windows; do
+            GOOS=$goos go vet ./...
+            GOOS=$goos "$(go env GOPATH)/bin/staticcheck" -checks 'inherit,-ST1005' ./...
+          done
+  go:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Test
+        run: go test ./... -count=1 -timeout=90s
+      - name: Race checks
+        if: matrix.runner == 'ubuntu-24.04' || matrix.runner == 'windows-latest'
+        env:
+          CGO_ENABLED: '1'
+        run: go test -race ./... -count=1 -timeout=120s
+      - name: Vulnerability scan
+        if: matrix.runner == 'ubuntu-24.04' || matrix.runner == 'windows-latest'
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: Build and run the USB Relay CLI
+        if: runner.os != 'Windows'
+        run: |
+          go build -o "$RUNNER_TEMP/usb-relay-cli" ./cmd/usb-relay-cli
+          "$RUNNER_TEMP/usb-relay-cli" -h
+  windows-full:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -46,23 +120,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) {throw 'SDK license preparation failed'}
           & $sdkmanager 'platforms;android-36' 'build-tools;37.0.0'
           if ($LASTEXITCODE -ne 0) {throw 'SDK package setup failed'}
-      - name: Check source, APK and native desktop
+      - name: Check Python, Java, APK and native desktop
         shell: pwsh
         run: ./check.ps1 -Sdk $env:ANDROID_HOME -Jdk $env:JAVA_HOME
-      - name: Go concurrency checks
-        shell: pwsh
-        run: |
-          $compiler = Get-Command gcc -ErrorAction SilentlyContinue
-          if (-not $compiler) {throw 'A C compiler is required for race checks'}
-          $env:CGO_ENABLED='1'
-          $env:CC=$compiler.Source
-          go test -race ./... -count=1 -timeout=90s
-          if ($LASTEXITCODE -ne 0) {throw 'Race checks failed'}
-      - name: Go vulnerability scan
-        shell: pwsh
-        run: |
-          go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-          if ($LASTEXITCODE -ne 0) {throw 'Vulnerability scan failed'}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -70,21 +130,17 @@ jobs:
           path: .local/desktop-preview.*
           include-hidden-files: true
           retention-days: 7
-  linux-macos-checks:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+  ci-ok:
+    if: always()
+    needs: [changes, lint, go, windows-full]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
-      - name: Test and build the USB Relay CLI
+      - name: Require every job to pass or be skipped for a docs-only change
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          go test ./... -count=1 -timeout=90s
-          go build -o "$RUNNER_TEMP/usb-relay-cli" ./cmd/usb-relay-cli
-          "$RUNNER_TEMP/usb-relay-cli" -h
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac
+          done

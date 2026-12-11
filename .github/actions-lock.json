@@ -34,5 +34,13 @@
   "actions/deploy-pages": {
     "version": "v5.0.1",
     "sha": "368f82528645a54fb793d4d04e342629a3f51346"
+  },
+  "github/codeql-action/init": {
+    "version": "v4.39.6",
+    "sha": "819595899d1cfe1cc8699600736abce75d59edb3"
+  },
+  "github/codeql-action/analyze": {
+    "version": "v4.39.6",
+    "sha": "819595899d1cfe1cc8699600736abce75d59edb3"
   }
 }
