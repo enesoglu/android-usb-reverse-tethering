@@ -16,6 +16,7 @@ jobs:
   signed-release:
     runs-on: windows-latest
     timeout-minutes: 35
+    environment: release
     permissions:
       contents: write
       id-token: write
