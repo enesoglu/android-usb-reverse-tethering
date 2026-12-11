@@ -4,6 +4,8 @@ All code, UI text, documentation, issues and pull requests should be in English.
 
 ## Development requirements
 
+### Windows
+
 Use Windows x64, Go 1.27.5+, .NET 10 SDK, Python 3.10+, Java 21, Android SDK platform 36/build-tools 37.0.0, and ADB for device tests. Android Studio is optional if you install these tools separately. The scripts default to Android Studio's JDK; pass `-Jdk` and `-Sdk` for other locations.
 
 ```powershell
@@ -13,9 +15,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./build-desktop.ps1
 
 Exit the app before rebuilding its bundle. The development APK uses a locally generated, ignored development key. The public package is `io.github.enesoglu.usbrelay`, while Java implementation classes retain their internal `dev.usbreverse.lab` namespace. The public package and Windows state directory are separate from development installations. Do not work around APK signature or pairing failures by disabling checks.
 
-`check.ps1` covers Go tests/vet, Python delivery validation, 4,376 Java framing cases, Android reconnect policy, signed APK compilation, WPF formatting/build, tray/restore/startup behavior, companion tampering, and safe SDK-archive extraction. Use `go test -race ./...` with a C compiler for concurrency checks. Actual Android VPN consent, OEM policies, cable reconnect and real throughput still require a phone; compilation is not evidence those cases passed.
+### Linux and macOS
 
-On Linux and macOS, run `go test ./...` and see the [terminal build and setup guide](docs/INSTALLATION-CLI.md). CI builds and tests the terminal app on x86-64 and ARM64 for both operating systems.
+CI builds and tests the terminal app on x86-64 and ARM64 Linux and macOS. From the repository root:
+
+```sh
+go test ./... -count=1 -timeout=90s
+go build -o build/usb-relay-cli ./cmd/usb-relay-cli
+./build/usb-relay-cli -h
+python scripts/check-publication.py
+```
+
+Use `go test -race ./...` with a C compiler for concurrency checks. The build and help need the Go version in `go.mod`; the publication check needs Python 3.10+ and runs the same check as CI's `publication-checks` job. See the [terminal build and setup guide](docs/INSTALLATION-CLI.md) for ADB, the companion APK and USB permissions.
+
+### Windows and device checks
+
+`check.ps1` covers Go tests/vet, Python delivery validation, 4,376 Java framing cases, Android reconnect policy, signed APK compilation, WPF formatting/build, tray/restore/startup behavior, companion tampering, and safe SDK-archive extraction. Actual Android VPN consent, OEM policies, cable reconnect and real throughput still require a phone; compilation is not evidence those cases passed.
 
 ## Change expectations
 
