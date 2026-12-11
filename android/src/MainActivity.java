@@ -6,11 +6,13 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.VpnService;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -212,11 +214,20 @@ public final class MainActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setOnApplyWindowInsetsListener(
                 (view, insets) -> {
-                    view.setPadding(
-                            0,
-                            insets.getSystemWindowInsetTop(),
-                            0,
-                            insets.getSystemWindowInsetBottom());
+                    // Target SDK 35 and later draws edge to edge, so side bars and cutouts need room too.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        android.graphics.Insets bars =
+                                insets.getInsets(
+                                        WindowInsets.Type.systemBars()
+                                                | WindowInsets.Type.displayCutout());
+                        view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                    } else {
+                        view.setPadding(
+                                insets.getSystemWindowInsetLeft(),
+                                insets.getSystemWindowInsetTop(),
+                                insets.getSystemWindowInsetRight(),
+                                insets.getSystemWindowInsetBottom());
+                    }
                     return insets;
                 });
         scroll.addView(
