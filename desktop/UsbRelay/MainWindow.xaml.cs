@@ -16,7 +16,7 @@ namespace UsbRelayDesktop;
 
 public partial class MainWindow : Window
 {
-    private readonly Backend? backend; private Snapshot current = new(); private bool editing, applying; private readonly Queue<(double down, double up)> history = new(); public event Action<Snapshot>? SnapshotApplied;
+    private readonly Backend? backend; private Snapshot current = new(); private bool editing, applying, restoringSelection; private readonly Queue<(double down, double up)> history = new(); public event Action<Snapshot>? SnapshotApplied;
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
     public MainWindow(Backend? backend)
     {
@@ -43,9 +43,12 @@ public partial class MainWindow : Window
         current = snapshot;
         bool connected = snapshot.State == "connected";
         string? selected = (DeviceSelector.SelectedItem as Device)?.Serial;
+        // Replacing the list clears the selection for a moment; update the buttons once, after it is restored.
+        restoringSelection = true;
         DeviceSelector.ItemsSource = snapshot.Devices;
         DeviceSelector.IsEnabled = snapshot.Devices.Count > 0;
         DeviceSelector.SelectedItem = snapshot.Devices.FirstOrDefault(d => d.Serial == selected) ?? snapshot.Devices.FirstOrDefault(d => d.Serial == snapshot.Serial) ?? snapshot.Devices.FirstOrDefault();
+        restoringSelection = false;
         UpdateButtons();
         DownloadText.Text = snapshot.DownloadMbps.ToString("F1", CultureInfo.CurrentCulture);
         UploadText.Text = snapshot.UploadMbps.ToString("F1", CultureInfo.CurrentCulture);
@@ -147,7 +150,11 @@ public partial class MainWindow : Window
         SharingButton.IsEnabled = !current.PhoneSwitching && device?.State == "device" &&
             (sharing || (device.Trusted && (current.Serial == "" || device.Serial == current.Serial)));
     }
-    private void DeviceChanged(object sender, SelectionChangedEventArgs e) => UpdateButtons();
+    private void DeviceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!restoringSelection)
+            UpdateButtons();
+    }
     private void Navigate(object sender, RoutedEventArgs e)
     {
         if (sender is Button b)

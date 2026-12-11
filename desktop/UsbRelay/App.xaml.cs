@@ -272,14 +272,14 @@ public partial class App : System.Windows.Application
             result["sharing_phone_uses_its_own_mode"] = !view.ConnectButton.IsEnabled && view.SharingButton.IsEnabled && Equals(view.SharingButton.Content, UiText.Get("UsePcInternet"));
             view.DeviceSelector.SelectedItem = otherPhone;
             result["other_phone_can_connect"] = view.ConnectButton.IsEnabled && !view.SharingButton.IsEnabled && Equals(view.SharingButton.Content, UiText.Get("UsePhoneInternet"));
+            // A probe color no theme uses checks that the label inherits the button color, also in contrast themes.
+            var probeInk = Color.FromRgb(1, 2, 3);
+            view.ConnectButton.Foreground = new SolidColorBrush(probeInk);
             view.UpdateLayout();
             var buttonLabelInk = FindTextBlock(view.ConnectButton)?.Foreground as SolidColorBrush;
-            var buttonInk = view.ConnectButton.Foreground as SolidColorBrush;
-            var normalText = (SolidColorBrush)Application.Current.FindResource("Text");
             result["primary_text_uses_button_color"] = view.ConnectButton.IsEnabled
-                && buttonLabelInk != null && buttonInk != null
-                && buttonLabelInk.Color == buttonInk.Color
-                && buttonLabelInk.Color != normalText.Color;
+                && buttonLabelInk != null && buttonLabelInk.Color == probeInk;
+            view.ConnectButton.ClearValue(System.Windows.Controls.Control.ForegroundProperty);
             string firstRunGuidance = string.Format(CultureInfo.CurrentCulture, UiText.Get("FirstRunGuidance"), UiText.Get("TrustAndConnect"));
             bool errorStatesShowGuidance = true;
             foreach (string state in new[] { "adb_unavailable", "security_error", "approval_required", "error", "connecting" })
