@@ -183,9 +183,15 @@ public final class MainActivity extends Activity {
         Button stop = button(R.string.main_disconnect, R.string.main_disconnect_cd);
         layout.addView(stop, buttonParams(12));
         stop.setOnClickListener(
-                view ->
-                        startService(
-                                new Intent(this, UsbVpnService.class).setAction("stop")));
+                view -> {
+                    android.content.SharedPreferences status =
+                            getSharedPreferences("status", MODE_PRIVATE);
+                    // A stop ends the failed attempt, so its error no longer applies. Setup errors stay.
+                    if (!"configuration_error".equals(status.getString("state", ""))) {
+                        status.edit().remove("last_error").apply();
+                    }
+                    startService(new Intent(this, UsbVpnService.class).setAction("stop"));
+                });
 
         Button vpnSettings = button(R.string.main_vpn_settings, R.string.main_vpn_settings_cd);
         layout.addView(vpnSettings, buttonParams(12));
