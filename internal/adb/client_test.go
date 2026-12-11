@@ -82,6 +82,9 @@ func TestPublicCompanionUsesSeparateAppIDAndExistingClassNamespace(t *testing.T)
 	if got := client.provisionComponent(); got != "io.github.enesoglu.usbrelay/dev.usbreverse.lab.ProvisionActivity" {
 		t.Fatalf("wrong public component: %s", got)
 	}
+	if got := client.providerURI(); got != "content://io.github.enesoglu.usbrelay.diagnostics" {
+		t.Fatalf("wrong public provider: %s", got)
+	}
 	development := &Client{}
 	if development.packageName() != Package {
 		t.Fatal("development identity changed")
@@ -128,5 +131,25 @@ func TestProvisionScriptDoesNotWaitForTrampolineLaunch(t *testing.T) {
 	want := "am start -f 0x18000000 -n dev.usbreverse.lab/.ProvisionActivity --es config 'e30='\n"
 	if got != want {
 		t.Fatalf("provision script\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestBackgroundProvisioning(t *testing.T) {
+	got := backgroundProvisionScript("content://dev.usbreverse.lab.diagnostics", "e30=")
+	want := "content call --uri content://dev.usbreverse.lab.diagnostics --method provision --extra 'config:s:e30='\n"
+	if got != want {
+		t.Fatalf("background provision script\n got %q\nwant %q", got, want)
+	}
+	for output, want := range map[string]bool{
+		"Result: Bundle[{result=started}]\n":           true,
+		"Result: Bundle[{result=suppressed}]\n":        true,
+		"Result: Bundle[{result=approval_required}]\n": false,
+		"Result: Bundle[{result=failed}]\n":            false,
+		"Error while accessing provider:x\n":           false,
+		"":                                             false,
+	} {
+		if got := backgroundProvisioned(output); got != want {
+			t.Errorf("backgroundProvisioned(%q) = %v, want %v", output, got, want)
+		}
 	}
 }

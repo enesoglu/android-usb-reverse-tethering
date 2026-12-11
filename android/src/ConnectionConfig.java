@@ -3,7 +3,7 @@ package dev.usbreverse.lab;
 import android.content.Context;
 import org.json.JSONObject;
 
-/** Configuration may only be enrolled by the shell-protected provisioning activity. */
+/** Configuration may only be enrolled by the shell-protected provisioning entry points. */
 final class ConnectionConfig {
  final int port,mtu;final String pin,nonce,dns,attachId;final boolean background;
  ConnectionConfig(String json)throws Exception {

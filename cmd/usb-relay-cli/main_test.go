@@ -63,7 +63,7 @@ case "$*" in
   "-t 7 install -r "*) printf 'Success\n' ;;
   "-t 7 reverse --no-rebind "*) printf 'claim\n' >> "$USB_RELAY_TEST_ADB_LOG" ;;
   "-t 7 shell sh") cat >/dev/null ;;
-  "-t 7 shell am start "*) printf 'stop\n' >> "$USB_RELAY_TEST_ADB_LOG" ;;
+  "-t 7 shell content call --uri content://io.github.enesoglu.usbrelay.diagnostics --method stop") printf 'stop\n' >> "$USB_RELAY_TEST_ADB_LOG" ;;
   "-t 7 reverse --remove "*) printf 'remove\n' >> "$USB_RELAY_TEST_ADB_LOG" ;;
   *) exit 1 ;;
 esac
