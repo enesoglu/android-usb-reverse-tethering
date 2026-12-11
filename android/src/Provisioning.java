@@ -20,6 +20,8 @@ final class Provisioning {
    boolean suppressed=ConnectionPolicy.suppressBackground(config.background,preferences.getBoolean("manual_stop",false),preferences.getString("attach_id",""),config.attachId);
    phase="store";
    if(!preferences.edit().putString("config",json).putString("attach_id",config.attachId).putBoolean("manual_stop",suppressed).commit())throw new IllegalStateException();
+   // A stored configuration replaces an earlier setup error, which would otherwise stay on screen.
+   SharedPreferences status=context.getSharedPreferences("status",Context.MODE_PRIVATE);if("configuration_error".equals(status.getString("state","")))status.edit().putString("state","disconnected").remove("last_error").apply();
    if(suppressed)return SUPPRESSED;
    phase="start_service";
    if(VpnService.prepare(context)!=null)return APPROVAL_REQUIRED;
