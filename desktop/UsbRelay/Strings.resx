@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+
+  <data name="AppTitle" xml:space="preserve"><value>USB Relay</value></data>
+  <data name="BrandShort" xml:space="preserve"><value>USB</value></data>
+  <data name="BrandRelay" xml:space="preserve"><value>R E L A Y</value></data>
+  <data name="Tagline" xml:space="preserve"><value>A closer connection.</value></data>
+  <data name="VersionLabel" xml:space="preserve"><value>USB Relay 0.5.0-alpha.2</value></data>
+  <data name="LocalBadge" xml:space="preserve"><value>●  LOCAL · NO CLOUD</value></data>
+  <data name="PreviewTitle" xml:space="preserve"><value>USB Relay · Synthetic UI preview</value></data>
+
+  <data name="NavConnection" xml:space="preserve"><value>Connection</value></data>
+  <data name="NavDevices" xml:space="preserve"><value>Your devices</value></data>
+  <data name="NavPreferences" xml:space="preserve"><value>Preferences</value></data>
+  <data name="NavSecurity" xml:space="preserve"><value>Security</value></data>
+  <data name="SetupHelp" xml:space="preserve"><value>Setup help</value></data>
+
+  <data name="ConnectionHeading" xml:space="preserve"><value>Your phone. Your internet.</value></data>
+  <data name="ConnectionSubtitle" xml:space="preserve"><value>A private connection between your PC and Android, over USB.</value></data>
+  <data name="StatusGettingReady" xml:space="preserve"><value>GETTING READY</value></data>
+  <data name="StatusUnavailable" xml:space="preserve"><value>UNAVAILABLE</value></data>
+  <data name="HeroReady" xml:space="preserve"><value>Ready when you are</value></data>
+  <data name="HeroLookingForPhone" xml:space="preserve"><value>Looking for your USB phone…</value></data>
+  <data name="HeroConnected" xml:space="preserve"><value>Connected. Privately.</value></data>
+  <data name="HeroSwitching" xml:space="preserve"><value>Switching internet direction</value></data>
+  <data name="HeroPhoneSharing" xml:space="preserve"><value>Phone → PC</value></data>
+  <data name="HeroReconnecting" xml:space="preserve"><value>We'll bring it back.</value></data>
+  <data name="HeroWaitingForPhone" xml:space="preserve"><value>One quick check on your phone</value></data>
+  <data name="HeroAttention" xml:space="preserve"><value>Connection manager needs attention</value></data>
+  <data name="DeviceSelectorName" xml:space="preserve"><value>USB phone</value></data>
+  <data name="DeviceSelectorHelp" xml:space="preserve"><value>Choose the Android phone connected by USB</value></data>
+  <data name="ConnectSecurely" xml:space="preserve"><value>Connect securely</value></data>
+  <data name="ConnectHelp" xml:space="preserve"><value>Approve the VPN prompt on the phone after connecting</value></data>
+  <data name="TrustAndConnect" xml:space="preserve"><value>Trust &amp; connect</value></data>
+  <data name="Disconnect" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="UsePhoneInternet" xml:space="preserve"><value>Use phone internet</value></data>
+  <data name="UsePcInternet" xml:space="preserve"><value>Use PC internet</value></data>
+
+  <data name="DownloadLabel" xml:space="preserve"><value>DOWNLOAD</value></data>
+  <data name="UploadLabel" xml:space="preserve"><value>UPLOAD</value></data>
+  <data name="ConnectedForLabel" xml:space="preserve"><value>CONNECTED FOR</value></data>
+  <data name="RatePlaceholder" xml:space="preserve"><value>0.0</value></data>
+  <data name="RateUnit" xml:space="preserve"><value> Mbps</value></data>
+  <data name="DownloadTotalInitial" xml:space="preserve"><value>0 B received</value></data>
+  <data name="UploadTotalInitial" xml:space="preserve"><value>0 B sent</value></data>
+  <data name="UptimePlaceholder" xml:space="preserve"><value>—</value></data>
+  <data name="EncryptionIdle" xml:space="preserve"><value>TLS 1.3 when connected</value></data>
+  <data name="EncryptionConnected" xml:space="preserve"><value>TLS 1.3 · Paired phone</value></data>
+  <data name="EncryptionPhoneSharing" xml:space="preserve"><value>Android USB tethering</value></data>
+  <data name="DownloadTotalFormat" xml:space="preserve"><value>{0} received</value></data>
+  <data name="UploadTotalFormat" xml:space="preserve"><value>{0} sent</value></data>
+  <data name="QueueRejectionsFormat" xml:space="preserve"><value>Queue rejections: {0}</value></data>
+  <data name="QueueRejectionsInitial" xml:space="preserve"><value>Queue rejections: 0</value></data>
+  <data name="LiveTraffic" xml:space="preserve"><value>Live traffic</value></data>
+  <data name="Last30Seconds" xml:space="preserve"><value>Last 30 seconds</value></data>
+  <data name="ChartLegend" xml:space="preserve"><value>● Download      ● Upload</value></data>
+  <data name="ConnectionFootnote" xml:space="preserve"><value>Only phones you trust can reconnect automatically. First use requires Android's VPN approval.</value></data>
+
+  <data name="FirstRunGuidance" xml:space="preserve"><value>No phone listed? Connect a data-capable USB cable, unlock the phone, allow USB debugging, then choose {0}.</value></data>
+  <data name="AttentionGuidance" xml:space="preserve"><value>USB Relay cannot reach its connection manager. Exit USB Relay from the tray icon, then open it again.</value></data>
+  <data name="WaitingGuidance" xml:space="preserve"><value>Unlock the phone and approve the USB Relay connection and VPN prompts.</value></data>
+  <data name="ReconnectingGuidance" xml:space="preserve"><value>Reconnect the USB cable or unlock the phone. A trusted phone reconnects automatically.</value></data>
+  <data name="SwitchingGuidance" xml:space="preserve"><value>Keep the phone unlocked and the cable connected while the direction changes.</value></data>
+  <data name="PhoneSharingGuidance" xml:space="preserve"><value>The phone is sharing its internet over USB. Choose {0} to use the computer's internet again.</value></data>
+  <data name="HeroAdbUnavailable" xml:space="preserve"><value>Android platform tools are unavailable</value></data>
+  <data name="AdbUnavailableGuidance" xml:space="preserve"><value>ADB was not found or failed to start. Open Preferences, then Android platform tools, and check the adb.exe path or install platform tools.</value></data>
+  <data name="HeroSecurityError" xml:space="preserve"><value>Phone identity changed</value></data>
+  <data name="SecurityErrorGuidance" xml:space="preserve"><value>Check that this really is your phone. Under Your devices, forget it, then pair it again. Never ignore this warning.</value></data>
+  <data name="HeroApprovalRequired" xml:space="preserve"><value>Approval needed on your phone</value></data>
+  <data name="ApprovalRequiredGuidance" xml:space="preserve"><value>Open USB Relay on the phone and approve the VPN prompt, then choose the connect button again.</value></data>
+  <data name="HeroError" xml:space="preserve"><value>Something went wrong</value></data>
+  <data name="ErrorGuidance" xml:space="preserve"><value>Check the USB cable and that USB debugging is enabled, then connect again.</value></data>
+  <data name="HeroConnecting" xml:space="preserve"><value>Connecting securely</value></data>
+  <data name="ConnectingGuidance" xml:space="preserve"><value>Keep the phone unlocked and approve the prompts on the phone.</value></data>
+
+  <data name="DevicesSubtitle" xml:space="preserve"><value>Pair once. Reconnect only when the saved phone identity matches.</value></data>
+  <data name="Forget" xml:space="preserve"><value>Forget</value></data>
+  <data name="ForgetFormat" xml:space="preserve"><value>Forget {0}</value></data>
+  <data name="NoPairedPhones" xml:space="preserve"><value>No paired phones yet. Connect a phone and choose Trust &amp; connect.</value></data>
+  <data name="ForgetPrompt" xml:space="preserve"><value>Forget this phone and stop any active connection?</value></data>
+  <data name="ForgetTitle" xml:space="preserve"><value>Forget phone</value></data>
+  <data name="PairPrompt" xml:space="preserve"><value>Trust {0} and allow it to reconnect automatically?
+
+Only continue if this is the phone you connected. Its cryptographic identity will be saved after verification.</value></data>
+  <data name="PairTitle" xml:space="preserve"><value>Pair this phone</value></data>
+
+  <data name="SettingsHeading" xml:space="preserve"><value>Make it yours</value></data>
+  <data name="SettingsSubtitle" xml:space="preserve"><value>Changes take effect after saving. Network changes apply to the next connection.</value></data>
+  <data name="EverydayConvenience" xml:space="preserve"><value>Everyday convenience</value></data>
+  <data name="StartWithWindows" xml:space="preserve"><value>Start with Windows</value></data>
+  <data name="StartWithWindowsHelp" xml:space="preserve"><value>Launch automatically after you sign in. No administrator rights needed.</value></data>
+  <data name="StartMinimized" xml:space="preserve"><value>Start minimized to the system tray</value></data>
+  <data name="StartMinimizedHelp" xml:space="preserve"><value>Open without showing the window. Double-click the tray icon to bring it back.</value></data>
+  <data name="AutoConnect" xml:space="preserve"><value>Automatically connect trusted phones</value></data>
+  <data name="MinimizeToTray" xml:space="preserve"><value>Minimize to the system tray</value></data>
+  <data name="CloseToTray" xml:space="preserve"><value>Keep running in the tray when I close the window</value></data>
+  <data name="NetworkAccess" xml:space="preserve"><value>Network access</value></data>
+  <data name="AllowLan" xml:space="preserve"><value>Allow access to other devices on my local network</value></data>
+  <data name="AllowLanHelp" xml:space="preserve"><value>Allowing LAN access also permits carrier NAT addresses (100.64.0.0/10), including Tailscale. The PC itself stays blocked.</value></data>
+  <data name="DnsLabel" xml:space="preserve"><value>DNS server (IPv4)</value></data>
+  <data name="PlatformToolsHeading" xml:space="preserve"><value>Android platform tools</value></data>
+  <data name="PlatformToolsHelp" xml:space="preserve"><value>USB Relay can find ADB automatically. Save an explicit path to use it for new connections without restarting.</value></data>
+  <data name="AdbPathLabel" xml:space="preserve"><value>ADB executable path</value></data>
+  <data name="Browse" xml:space="preserve"><value>Browse…</value></data>
+  <data name="SavePreferences" xml:space="preserve"><value>Save preferences</value></data>
+  <data name="UnsavedChanges" xml:space="preserve"><value>Unsaved changes</value></data>
+  <data name="PreferencesSaved" xml:space="preserve"><value>Preferences saved</value></data>
+  <data name="PreferencesErrorTitle" xml:space="preserve"><value>Preferences were not saved</value></data>
+
+  <data name="SecurityHeading" xml:space="preserve"><value>Private by design</value></data>
+  <data name="SecuritySubtitle" xml:space="preserve"><value>Clear protections. No hidden driver or network changes.</value></data>
+  <data name="SecurityTlsHeading" xml:space="preserve"><value>TLS 1.3 · Mutual authentication</value></data>
+  <data name="SecurityTlsBody" xml:space="preserve"><value>Both endpoints verify a pinned identity. Unknown phones require pairing; changed keys never become trusted silently.</value></data>
+  <data name="FingerprintLabel" xml:space="preserve"><value>This computer's public fingerprint</value></data>
+  <data name="CopyFingerprint" xml:space="preserve"><value>Copy public fingerprint</value></data>
+  <data name="KeysProtectedHeading" xml:space="preserve"><value>Keys stay protected</value></data>
+  <data name="KeysProtectedBody" xml:space="preserve"><value>Windows identity and pairings: per-user DPAPI.
+Phone signing key: non-exportable Android Keystore.
+Control channel: parent-owned local process pipes.
+No traffic contents, destinations or secrets in diagnostics.</value></data>
+  <data name="SecurityFooter" xml:space="preserve"><value>For strict no-fallback protection, enable Always-on VPN and Block connections without VPN in Android. This development build is not independently security-audited or Windows code-signed.</value></data>
+  <data name="Copyright" xml:space="preserve"><value>Copyright 2026 USB Relay contributors. Free software under GNU GPL version 3 only. No warranty.</value></data>
+  <data name="ViewLicense" xml:space="preserve"><value>View license</value></data>
+  <data name="SourceCode" xml:space="preserve"><value>Source code</value></data>
+  <data name="CopyDiagnostics" xml:space="preserve"><value>Copy safe diagnostics</value></data>
+  <data name="DiagnosticsFormat" xml:space="preserve"><value>{0}
+State: {1}
+Encryption: TLS 1.3 mutual authentication
+Active flows: {2}
+Queue rejections: {3}
+Phones connected: {4}
+Traffic and device identifiers omitted.</value></data>
+  <data name="SizeGiB" xml:space="preserve"><value>{0:F2} GiB</value></data>
+  <data name="SizeMiB" xml:space="preserve"><value>{0:F1} MiB</value></data>
+  <data name="SizeKiB" xml:space="preserve"><value>{0:F1} KiB</value></data>
+  <data name="SizeBytes" xml:space="preserve"><value>{0} B</value></data>
+
+  <data name="TrayTitle" xml:space="preserve"><value>USB Relay · Private USB Internet</value></data>
+  <data name="TrayOpen" xml:space="preserve"><value>Open USB Relay</value></data>
+  <data name="TrayExit" xml:space="preserve"><value>Exit</value></data>
+  <data name="TrayBalloonTitle" xml:space="preserve"><value>USB Relay is still running</value></data>
+  <data name="TrayBalloonBody" xml:space="preserve"><value>Open the tray icon to reconnect, change preferences or exit.</value></data>
+  <data name="TrayStateFormat" xml:space="preserve"><value>USB Relay · {0}</value></data>
+  <data name="StartErrorTitle" xml:space="preserve"><value>USB Relay could not start</value></data>
+  <data name="AdbFilter" xml:space="preserve"><value>Android Debug Bridge|adb.exe</value></data>
+  <data name="AdbDialogTitle" xml:space="preserve"><value>Choose adb.exe</value></data>
+</root>

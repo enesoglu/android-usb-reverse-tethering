@@ -1,15 +1,16 @@
 <Window x:Class="UsbRelayDesktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="USB Relay" Width="1140" Height="860" MinWidth="970" MinHeight="620"
-        Background="{StaticResource Surface}" WindowStartupLocation="CenterScreen">
-    <Grid Background="{StaticResource Surface}">
+        xmlns:local="clr-namespace:UsbRelayDesktop"
+        Title="{local:String Key=AppTitle}" Width="1140" Height="860" MinWidth="970" MinHeight="620"
+        Background="{DynamicResource Surface}" WindowStartupLocation="CenterScreen">
+    <Grid Background="{DynamicResource Surface}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="216"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <Border Background="{StaticResource Sidebar}" BorderBrush="{StaticResource SidebarBorder}" BorderThickness="0,0,1,0">
+        <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource SidebarBorder}" BorderThickness="0,0,1,0">
             <Grid Margin="22,30,18,24">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -18,26 +19,26 @@
                 </Grid.RowDefinitions>
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
-                        <Border Background="{StaticResource Accent}" CornerRadius="11" Width="44" Height="44">
-                            <TextBlock Text="↗" Foreground="{StaticResource AccentForeground}" FontSize="28" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border Background="{DynamicResource Accent}" CornerRadius="11" Width="44" Height="44">
+                            <TextBlock Text="↗" Foreground="{DynamicResource AccentForeground}" FontSize="28" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <StackPanel Margin="12,0,0,0">
-                            <TextBlock Text="USB" FontSize="24" FontWeight="Bold"/>
-                            <TextBlock Text="R E L A Y" FontSize="10" Foreground="{StaticResource Muted}"/>
+                            <TextBlock Text="{local:String Key=BrandShort}" FontSize="24" FontWeight="Bold"/>
+                            <TextBlock Text="{local:String Key=BrandRelay}" FontSize="10" Foreground="{DynamicResource Muted}"/>
                         </StackPanel>
                     </StackPanel>
-                    <TextBlock Text="A closer connection." FontSize="12" Foreground="{StaticResource Muted}" Margin="0,18,0,34"/>
-                    <Button Style="{StaticResource Navigation}" Content="Connection" Tag="Connection" Click="Navigate"/>
-                    <Button Style="{StaticResource Navigation}" Content="Your devices" Tag="Devices" Click="Navigate"/>
-                    <Button Style="{StaticResource Navigation}" Content="Preferences" Tag="Settings" Click="Navigate"/>
-                    <Button Style="{StaticResource Navigation}" Content="Security" Tag="Security" Click="Navigate"/>
+                    <TextBlock Text="{local:String Key=Tagline}" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,18,0,34"/>
+                    <Button Style="{StaticResource Navigation}" Content="{local:String Key=NavConnection}" Tag="Connection" Click="Navigate" TabIndex="1"/>
+                    <Button Style="{StaticResource Navigation}" Content="{local:String Key=NavDevices}" Tag="Devices" Click="Navigate" TabIndex="2"/>
+                    <Button Style="{StaticResource Navigation}" Content="{local:String Key=NavPreferences}" Tag="Settings" Click="Navigate" TabIndex="3"/>
+                    <Button Style="{StaticResource Navigation}" Content="{local:String Key=NavSecurity}" Tag="Security" Click="Navigate" TabIndex="4"/>
                 </StackPanel>
                 <StackPanel Grid.Row="2">
-                    <Border Background="{StaticResource LocalBadge}" CornerRadius="7" Padding="10,7" HorizontalAlignment="Left">
-                        <TextBlock Text="●  LOCAL · NO CLOUD" Foreground="{StaticResource LocalBadgeText}" FontSize="10" FontWeight="SemiBold"/>
+                    <Border Background="{DynamicResource LocalBadge}" CornerRadius="7" Padding="10,7" HorizontalAlignment="Left">
+                        <TextBlock Text="{local:String Key=LocalBadge}" Foreground="{DynamicResource LocalBadgeText}" FontSize="10" FontWeight="SemiBold"/>
                     </Border>
-                    <TextBlock Text="USB Relay 0.5.0-alpha.2" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,15,0,0"/>
-                    <Button Content="Setup help" Style="{StaticResource Navigation}" Padding="0,14" HorizontalAlignment="Left" Click="Help"/>
+                    <TextBlock Text="{local:String Key=VersionLabel}" Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,15,0,0"/>
+                    <Button Content="{local:String Key=SetupHelp}" Style="{StaticResource Navigation}" Padding="0,14" HorizontalAlignment="Left" Click="Help" TabIndex="5"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -45,8 +46,8 @@
         <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
             <Grid Margin="36,28,36,30">
                 <StackPanel x:Name="ConnectionPage">
-                    <TextBlock Text="Your phone. Your internet." FontSize="28" FontWeight="SemiBold"/>
-                    <TextBlock Text="A private connection between your PC and Android, over USB." Foreground="{StaticResource Muted}" Margin="0,8,0,26"/>
+                    <TextBlock Text="{local:String Key=ConnectionHeading}" FontSize="28" FontWeight="SemiBold"/>
+                    <TextBlock Text="{local:String Key=ConnectionSubtitle}" Foreground="{DynamicResource Muted}" Margin="0,8,0,26"/>
 
                     <Border Style="{StaticResource Card}">
                         <Grid>
@@ -55,12 +56,13 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <Border x:Name="StatusBadge" Background="{StaticResource StatusSurface}" CornerRadius="6" HorizontalAlignment="Left" Padding="10,5">
-                                    <TextBlock x:Name="StatusText" Text="GETTING READY" FontSize="10" FontWeight="Bold" Foreground="{StaticResource StatusText}"/>
+                                <Border x:Name="StatusBadge" Background="{DynamicResource StatusSurface}" CornerRadius="6" HorizontalAlignment="Left" Padding="10,5">
+                                    <TextBlock x:Name="StatusText" Text="{local:String Key=StatusGettingReady}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource StatusText}"/>
                                 </Border>
-                                <TextBlock x:Name="HeroTitle" Text="Ready when you are" FontSize="25" FontWeight="SemiBold" Margin="0,17,0,9"/>
-                                <TextBlock x:Name="HeroMessage" Text="Looking for your USB phone…" TextWrapping="Wrap" Foreground="{StaticResource Muted}" MaxWidth="460" HorizontalAlignment="Left" MinHeight="28"/>
-                                <ComboBox x:Name="DeviceSelector" AutomationProperties.Name="USB phone" HorizontalAlignment="Left" MinWidth="290" Margin="0,14,0,0" SelectionChanged="DeviceChanged">
+                                <TextBlock x:Name="HeroTitle" Text="{local:String Key=HeroReady}" FontSize="25" FontWeight="SemiBold" Margin="0,17,0,9"/>
+                                <TextBlock x:Name="HeroMessage" Text="{local:String Key=HeroLookingForPhone}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" MaxWidth="460" HorizontalAlignment="Left" MinHeight="28"/>
+                                <TextBlock x:Name="HeroGuidance" Foreground="{DynamicResource Accent}" FontSize="12" TextWrapping="Wrap" MaxWidth="460" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                                <ComboBox x:Name="DeviceSelector" AutomationProperties.Name="{local:String Key=DeviceSelectorName}" AutomationProperties.HelpText="{local:String Key=DeviceSelectorHelp}" HorizontalAlignment="Left" MinWidth="290" Margin="0,14,0,0" SelectionChanged="DeviceChanged" TabIndex="10">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding Display}"/>
@@ -68,15 +70,15 @@
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
                                 <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                                    <Button x:Name="ConnectButton" Content="Connect securely" Style="{StaticResource Primary}" Click="Connect" IsEnabled="False"/>
-                                    <Button x:Name="DisconnectButton" Content="Disconnect" Margin="10,0,0,0" Click="Disconnect" IsEnabled="False"/>
-                                    <Button x:Name="SharingButton" Content="Use phone internet" Margin="10,0,0,0" Click="SwitchSharing" IsEnabled="False"/>
+                                    <Button x:Name="ConnectButton" Content="{local:String Key=ConnectSecurely}" Style="{StaticResource Primary}" Click="Connect" IsEnabled="False" TabIndex="11" AutomationProperties.HelpText="{local:String Key=ConnectHelp}"/>
+                                    <Button x:Name="DisconnectButton" Content="{local:String Key=Disconnect}" Margin="10,0,0,0" Click="Disconnect" IsEnabled="False" TabIndex="12"/>
+                                    <Button x:Name="SharingButton" Content="{local:String Key=UsePhoneInternet}" Margin="10,0,0,0" Click="SwitchSharing" IsEnabled="False" TabIndex="13"/>
                                 </StackPanel>
                             </StackPanel>
-                            <Border Grid.Column="1" Background="{StaticResource PhoneSurface}" Width="88" Height="106" CornerRadius="17" Margin="20,18,0,0" VerticalAlignment="Top">
+                            <Border Grid.Column="1" Background="{DynamicResource PhoneSurface}" Width="88" Height="106" CornerRadius="17" Margin="20,18,0,0" VerticalAlignment="Top">
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="▯" FontSize="42" Foreground="{StaticResource Accent}" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="USB" FontSize="11" Foreground="{StaticResource PhoneText}" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="▯" FontSize="42" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="{local:String Key=BrandShort}" FontSize="11" Foreground="{DynamicResource PhoneText}" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
                         </Grid>
@@ -90,29 +92,29 @@
                         </Grid.ColumnDefinitions>
                         <Border Style="{StaticResource Card}" Padding="20">
                             <StackPanel>
-                                <TextBlock Text="DOWNLOAD" Foreground="{StaticResource Muted}" FontSize="10"/>
+                                <TextBlock Text="{local:String Key=DownloadLabel}" Foreground="{DynamicResource Muted}" FontSize="10"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                    <TextBlock x:Name="DownloadText" Text="0.0" FontSize="29" FontWeight="SemiBold"/>
-                                    <TextBlock Text=" Mbps" Foreground="{StaticResource Muted}" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
+                                    <TextBlock x:Name="DownloadText" Text="{local:String Key=RatePlaceholder}" FontSize="29" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{local:String Key=RateUnit}" Foreground="{DynamicResource Muted}" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
                                 </StackPanel>
-                                <TextBlock x:Name="DownloadTotal" Text="0 B received" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,7,0,0"/>
+                                <TextBlock x:Name="DownloadTotal" Text="{local:String Key=DownloadTotalInitial}" Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,7,0,0"/>
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="1" Style="{StaticResource Card}" Margin="12,0" Padding="20">
                             <StackPanel>
-                                <TextBlock Text="UPLOAD" Foreground="{StaticResource Muted}" FontSize="10"/>
+                                <TextBlock Text="{local:String Key=UploadLabel}" Foreground="{DynamicResource Muted}" FontSize="10"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                    <TextBlock x:Name="UploadText" Text="0.0" FontSize="29" FontWeight="SemiBold"/>
-                                    <TextBlock Text=" Mbps" Foreground="{StaticResource Muted}" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
+                                    <TextBlock x:Name="UploadText" Text="{local:String Key=RatePlaceholder}" FontSize="29" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{local:String Key=RateUnit}" Foreground="{DynamicResource Muted}" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
                                 </StackPanel>
-                                <TextBlock x:Name="UploadTotal" Text="0 B sent" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,7,0,0"/>
+                                <TextBlock x:Name="UploadTotal" Text="{local:String Key=UploadTotalInitial}" Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,7,0,0"/>
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="2" Style="{StaticResource Card}" Padding="20">
                             <StackPanel>
-                                <TextBlock Text="CONNECTED FOR" Foreground="{StaticResource Muted}" FontSize="10"/>
-                                <TextBlock x:Name="UptimeText" Text="—" FontSize="29" FontWeight="SemiBold" Margin="0,10,0,0"/>
-                                <TextBlock x:Name="EncryptionText" Text="TLS 1.3 when connected" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,7,0,0"/>
+                                <TextBlock Text="{local:String Key=ConnectedForLabel}" Foreground="{DynamicResource Muted}" FontSize="10"/>
+                                <TextBlock x:Name="UptimeText" Text="{local:String Key=UptimePlaceholder}" FontSize="29" FontWeight="SemiBold" Margin="0,10,0,0"/>
+                                <TextBlock x:Name="EncryptionText" Text="{local:String Key=EncryptionIdle}" Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,7,0,0"/>
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -120,25 +122,25 @@
                     <Border Style="{StaticResource Card}" Padding="22">
                         <StackPanel>
                             <DockPanel>
-                                <TextBlock Text="Live traffic" FontWeight="SemiBold"/>
-                                <TextBlock Text="Last 30 seconds" Foreground="{StaticResource Muted}" FontSize="11" HorizontalAlignment="Right"/>
+                                <TextBlock Text="{local:String Key=LiveTraffic}" FontWeight="SemiBold"/>
+                                <TextBlock Text="{local:String Key=Last30Seconds}" Foreground="{DynamicResource Muted}" FontSize="11" HorizontalAlignment="Right"/>
                             </DockPanel>
                             <Canvas x:Name="TrafficCanvas" Height="78" Margin="0,15,0,10" SizeChanged="ChartSizeChanged" ClipToBounds="True">
-                                <Polyline x:Name="DownloadLine" Stroke="{StaticResource Accent}" StrokeThickness="2"/>
-                                <Polyline x:Name="UploadLine" Stroke="{StaticResource UploadStroke}" StrokeThickness="2"/>
+                                <Polyline x:Name="DownloadLine" Stroke="{DynamicResource Accent}" StrokeThickness="2"/>
+                                <Polyline x:Name="UploadLine" Stroke="{DynamicResource UploadStroke}" StrokeThickness="2" StrokeDashArray="{DynamicResource UploadStrokeDashArray}"/>
                             </Canvas>
                             <DockPanel>
-                                <TextBlock Text="● Download      ● Upload" Foreground="{StaticResource Muted}" FontSize="11"/>
-                                <TextBlock x:Name="PressureText" Text="Queue rejections: 0" Foreground="{StaticResource Muted}" FontSize="11" HorizontalAlignment="Right"/>
+                                <TextBlock Text="{local:String Key=ChartLegend}" Foreground="{DynamicResource Muted}" FontSize="11"/>
+                                <TextBlock x:Name="PressureText" Text="{local:String Key=QueueRejectionsInitial}" Foreground="{DynamicResource Muted}" FontSize="11" HorizontalAlignment="Right"/>
                             </DockPanel>
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="Only phones you trust can reconnect automatically. First use requires Android's VPN approval." Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="2,18,0,0"/>
+                    <TextBlock Text="{local:String Key=ConnectionFootnote}" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="2,18,0,0"/>
                 </StackPanel>
 
                 <StackPanel x:Name="DevicesPage" Visibility="Collapsed">
-                    <TextBlock Text="Your devices" FontSize="28" FontWeight="SemiBold"/>
-                    <TextBlock Text="Pair once. Reconnect only when the saved phone identity matches." Foreground="{StaticResource Muted}" Margin="0,9,0,25" TextWrapping="Wrap"/>
+                    <TextBlock Text="{local:String Key=NavDevices}" FontSize="28" FontWeight="SemiBold"/>
+                    <TextBlock Text="{local:String Key=DevicesSubtitle}" Foreground="{DynamicResource Muted}" Margin="0,9,0,25" TextWrapping="Wrap"/>
                     <ItemsControl x:Name="TrustedList">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -150,83 +152,86 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel>
                                             <TextBlock Text="{Binding Model}" FontSize="18" FontWeight="SemiBold"/>
-                                            <TextBlock Text="{Binding ShortPin}" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,9,0,0"/>
-                                            <TextBlock Text="{Binding PairedLabel}" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,7,0,0"/>
+                                            <TextBlock Text="{Binding ShortPin}" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,9,0,0"/>
+                                            <TextBlock Text="{Binding PairedLabel}" Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,7,0,0"/>
                                         </StackPanel>
-                                        <Button Grid.Column="1" Content="Forget" Tag="{Binding Serial}" Click="Forget" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="1" Content="{local:String Key=Forget}" Tag="{Binding Serial}" Click="Forget" Loaded="ForgetLoaded" VerticalAlignment="Center" TabIndex="50"/>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock x:Name="NoTrustedText" Text="No paired phones yet. Connect a phone and choose Trust &amp; connect." Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="NoTrustedText" Text="{local:String Key=NoPairedPhones}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
                 </StackPanel>
 
                 <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
-                    <TextBlock Text="Make it yours" FontSize="28" FontWeight="SemiBold"/>
-                    <TextBlock Text="Changes take effect after saving. Network changes apply to the next connection." Foreground="{StaticResource Muted}" Margin="0,9,0,24" TextWrapping="Wrap"/>
+                    <TextBlock Text="{local:String Key=SettingsHeading}" FontSize="28" FontWeight="SemiBold"/>
+                    <TextBlock Text="{local:String Key=SettingsSubtitle}" Foreground="{DynamicResource Muted}" Margin="0,9,0,24" TextWrapping="Wrap"/>
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="Everyday convenience" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
-                            <CheckBox x:Name="StartupCheck" Content="Start with Windows" Click="EditSettings"/>
-                            <TextBlock Text="Launch automatically after you sign in. No administrator rights needed." Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="22,0,0,10"/>
-                            <CheckBox x:Name="StartMinimizedCheck" Content="Start minimized to the system tray" Click="EditSettings" Margin="22,0,0,10"/>
-                            <TextBlock Text="Open without showing the window. Double-click the tray icon to bring it back." Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="22,0,0,10"/>
-                            <CheckBox x:Name="AutoConnectCheck" Content="Automatically connect trusted phones" Click="EditSettings"/>
-                            <CheckBox x:Name="MinimizeCheck" Content="Minimize to the system tray" Click="EditSettings"/>
-                            <CheckBox x:Name="CloseTrayCheck" Content="Keep running in the tray when I close the window" Click="EditSettings"/>
+                            <TextBlock Text="{local:String Key=EverydayConvenience}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                            <CheckBox x:Name="StartupCheck" Content="{local:String Key=StartWithWindows}" Click="EditSettings" TabIndex="30"/>
+                            <TextBlock Text="{local:String Key=StartWithWindowsHelp}" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="22,0,0,10"/>
+                            <CheckBox x:Name="StartMinimizedCheck" Content="{local:String Key=StartMinimized}" Click="EditSettings" Margin="22,0,0,10" TabIndex="31"/>
+                            <TextBlock Text="{local:String Key=StartMinimizedHelp}" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="22,0,0,10"/>
+                            <CheckBox x:Name="AutoConnectCheck" Content="{local:String Key=AutoConnect}" Click="EditSettings" TabIndex="32"/>
+                            <CheckBox x:Name="MinimizeCheck" Content="{local:String Key=MinimizeToTray}" Click="EditSettings" TabIndex="33"/>
+                            <CheckBox x:Name="CloseTrayCheck" Content="{local:String Key=CloseToTray}" Click="EditSettings" TabIndex="34"/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="0,16,0,20">
                         <StackPanel>
-                            <TextBlock Text="Network access" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
-                            <CheckBox x:Name="LANCheck" Content="Allow access to other devices on my local network" Click="EditSettings"/>
-                            <TextBlock Text="Allowing LAN access also permits carrier NAT addresses (100.64.0.0/10), including Tailscale. The PC itself stays blocked." Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="22,0,0,16"/>
-                            <TextBlock Text="DNS server (IPv4)" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,7"/>
-                            <TextBox x:Name="DnsText" Width="260" HorizontalAlignment="Left" TextChanged="DnsEdited"/>
+                            <TextBlock Text="{local:String Key=NetworkAccess}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                            <CheckBox x:Name="LANCheck" Content="{local:String Key=AllowLan}" Click="EditSettings" TabIndex="35"/>
+                            <TextBlock Text="{local:String Key=AllowLanHelp}" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="22,0,0,16"/>
+                            <TextBlock x:Name="DnsLabel" Text="{local:String Key=DnsLabel}" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,0,0,7"/>
+                            <TextBox x:Name="DnsText" Width="260" HorizontalAlignment="Left" TextChanged="DnsEdited" AutomationProperties.LabeledBy="{Binding ElementName=DnsLabel}" TabIndex="36"/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="0,0,0,20">
                         <StackPanel>
-                            <TextBlock Text="Android platform tools" FontSize="17" FontWeight="SemiBold"/>
-                            <TextBlock Text="USB Relay can find ADB automatically. Save an explicit path to use it for new connections without restarting." Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,12"/>
+                            <TextBlock Text="{local:String Key=PlatformToolsHeading}" FontSize="17" FontWeight="SemiBold"/>
+                            <TextBlock Text="{local:String Key=PlatformToolsHelp}" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,12"/>
                             <DockPanel>
-                                <Button Content="Browse…" DockPanel.Dock="Right" Margin="10,0,0,0" Click="BrowseAdb"/>
-                                <TextBox x:Name="AdbPathText" TextChanged="DnsEdited"/>
+                                <Button Content="{local:String Key=Browse}" DockPanel.Dock="Right" Margin="10,0,0,0" Click="BrowseAdb" TabIndex="38"/>
+                                <StackPanel>
+                                    <TextBlock x:Name="AdbPathLabel" Text="{local:String Key=AdbPathLabel}" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,0,0,7"/>
+                                    <TextBox x:Name="AdbPathText" TextChanged="DnsEdited" AutomationProperties.LabeledBy="{Binding ElementName=AdbPathLabel}" TabIndex="37"/>
+                                </StackPanel>
                             </DockPanel>
                         </StackPanel>
                     </Border>
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="Save preferences" Style="{StaticResource Primary}" Click="SaveSettings"/>
-                        <TextBlock x:Name="SavedText" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                        <Button Content="{local:String Key=SavePreferences}" Style="{StaticResource Primary}" Click="SaveSettings" TabIndex="40"/>
+                        <TextBlock x:Name="SavedText" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="16,0,0,0"/>
                     </StackPanel>
                 </StackPanel>
 
                 <StackPanel x:Name="SecurityPage" Visibility="Collapsed">
-                    <TextBlock Text="Private by design" FontSize="28" FontWeight="SemiBold"/>
-                    <TextBlock Text="Clear protections. No hidden driver or network changes." Foreground="{StaticResource Muted}" Margin="0,9,0,24"/>
+                    <TextBlock Text="{local:String Key=SecurityHeading}" FontSize="28" FontWeight="SemiBold"/>
+                    <TextBlock Text="{local:String Key=SecuritySubtitle}" Foreground="{DynamicResource Muted}" Margin="0,9,0,24"/>
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="TLS 1.3 · Mutual authentication" FontSize="18" FontWeight="SemiBold"/>
-                            <TextBlock Text="Both endpoints verify a pinned identity. Unknown phones require pairing; changed keys never become trusted silently." TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,12,0,20"/>
-                            <TextBlock Text="This computer's public fingerprint" FontSize="12" Foreground="{StaticResource Muted}"/>
-                            <TextBox x:Name="HostPinText" IsReadOnly="True" TextWrapping="Wrap" Margin="0,9,0,12"/>
-                            <Button Content="Copy public fingerprint" HorizontalAlignment="Left" Click="CopyPin"/>
+                            <TextBlock Text="{local:String Key=SecurityTlsHeading}" FontSize="18" FontWeight="SemiBold"/>
+                            <TextBlock Text="{local:String Key=SecurityTlsBody}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,12,0,20"/>
+                            <TextBlock x:Name="FingerprintLabel" Text="{local:String Key=FingerprintLabel}" FontSize="12" Foreground="{DynamicResource Muted}"/>
+                            <TextBox x:Name="HostPinText" IsReadOnly="True" TextWrapping="Wrap" Margin="0,9,0,12" AutomationProperties.LabeledBy="{Binding ElementName=FingerprintLabel}" TabIndex="60"/>
+                            <Button Content="{local:String Key=CopyFingerprint}" HorizontalAlignment="Left" Click="CopyPin" TabIndex="61"/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                         <StackPanel>
-                            <TextBlock Text="Keys stay protected" FontSize="17" FontWeight="SemiBold"/>
-                            <TextBlock Text="Windows identity and pairings: per-user DPAPI.&#10;Phone signing key: non-exportable Android Keystore.&#10;Control channel: parent-owned local process pipes.&#10;No traffic contents, destinations or secrets in diagnostics." TextWrapping="Wrap" Foreground="{StaticResource Muted}" LineHeight="25" Margin="0,12,0,0"/>
+                            <TextBlock Text="{local:String Key=KeysProtectedHeading}" FontSize="17" FontWeight="SemiBold"/>
+                            <TextBlock Text="{local:String Key=KeysProtectedBody}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" LineHeight="25" Margin="0,12,0,0"/>
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="For strict no-fallback protection, enable Always-on VPN and Block connections without VPN in Android. This development build is not independently security-audited or Windows code-signed." TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="2,20,0,18"/>
-                    <TextBlock Text="Copyright 2026 USB Relay contributors. Free software under GNU GPL version 3 only. No warranty." TextWrapping="Wrap" Margin="0,16,0,8"/>
+                    <TextBlock Text="{local:String Key=SecurityFooter}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12" Margin="2,20,0,18"/>
+                    <TextBlock Text="{local:String Key=Copyright}" TextWrapping="Wrap" Margin="0,16,0,8"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                        <Button Content="View license" Click="OpenLicense"/>
-                        <Button Content="Source code" Click="OpenSource" Margin="10,0,0,0"/>
+                        <Button Content="{local:String Key=ViewLicense}" Click="OpenLicense" TabIndex="62"/>
+                        <Button Content="{local:String Key=SourceCode}" Click="OpenSource" Margin="10,0,0,0" TabIndex="63"/>
                     </StackPanel>
-                    <Button Content="Copy safe diagnostics" HorizontalAlignment="Left" Click="CopyDiagnostics"/>
+                    <Button Content="{local:String Key=CopyDiagnostics}" HorizontalAlignment="Left" Click="CopyDiagnostics" TabIndex="64"/>
                 </StackPanel>
             </Grid>
         </ScrollViewer>

@@ -12,6 +12,7 @@
     <SolidColorBrush x:Key="Outline" Color="#34445B"/>
     <SolidColorBrush x:Key="FieldSurface" Color="#0F1A29"/>
     <SolidColorBrush x:Key="Highlight" Color="#294257"/>
+    <SolidColorBrush x:Key="HighlightText" Color="#EAF1FA"/>
     <SolidColorBrush x:Key="PopupSurface" Color="#152438"/>
     <SolidColorBrush x:Key="CardSurface" Color="#142031"/>
     <SolidColorBrush x:Key="CardBorder" Color="#27364B"/>
@@ -19,8 +20,12 @@
     <SolidColorBrush x:Key="LocalBadgeText" Color="#68DABE"/>
     <SolidColorBrush x:Key="StatusSurface" Color="#25374B"/>
     <SolidColorBrush x:Key="StatusText" Color="#A5B8D1"/>
+    <SolidColorBrush x:Key="StatusConnectedSurface" Color="#174439"/>
+    <SolidColorBrush x:Key="StatusConnectedText" Color="#59E2BB"/>
     <SolidColorBrush x:Key="PhoneSurface" Color="#1C3342"/>
     <SolidColorBrush x:Key="PhoneText" Color="#A8C4CC"/>
     <SolidColorBrush x:Key="UploadStroke" Color="#9C9BFF"/>
+    <!-- Empty in the normal theme; high contrast replaces it with a dashed pattern. -->
+    <DoubleCollection x:Key="UploadStrokeDashArray"/>
     <SolidColorBrush x:Key="Focus" Color="#47D7B5"/>
 </ResourceDictionary>

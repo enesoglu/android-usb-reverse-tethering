@@ -7,6 +7,8 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Markup;
+using System.Windows.Media;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
 namespace UsbRelayDesktop;
@@ -19,6 +21,7 @@ public partial class App : System.Windows.Application
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("en-US");
         CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+        ApplyHighContrastPalette();
         base.OnStartup(e);
         if (e.Args.Contains("--self-test"))
         {
@@ -88,13 +91,47 @@ public partial class App : System.Windows.Application
             if (window.IsVisible && !PlatformTools.SetupCompleted)
                 new SetupWindow { Owner = window }.ShowDialog();
         }
-        catch (Exception error) { window.ShowWindow(); MessageBox.Show(window, error.Message, "USB Relay could not start", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception error) { window.ShowWindow(); MessageBox.Show(window, error.Message, UiText.Get("StartErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Error); }
         finally { backend.Changed -= OnInitialSnapshot; }
     }
     private void PresentStartup(Settings settings, bool background)
     {
         if (!background && !settings.StartMinimized)
             window?.ShowWindow();
+    }
+    private void ApplyHighContrastPalette()
+    {
+        if (!SystemParameters.HighContrast)
+            return;
+        Brush surface = SystemColors.WindowBrush;
+        Brush text = SystemColors.WindowTextBrush;
+        Brush highlight = SystemColors.HighlightBrush;
+        Resources["Accent"] = highlight;
+        Resources["AccentForeground"] = SystemColors.HighlightTextBrush;
+        Resources["Muted"] = text;
+        Resources["Text"] = text;
+        Resources["Surface"] = surface;
+        Resources["Sidebar"] = surface;
+        Resources["SidebarBorder"] = text;
+        Resources["ButtonSurface"] = surface;
+        Resources["Outline"] = text;
+        Resources["FieldSurface"] = surface;
+        Resources["Highlight"] = highlight;
+        Resources["HighlightText"] = SystemColors.HighlightTextBrush;
+        Resources["PopupSurface"] = surface;
+        Resources["CardSurface"] = surface;
+        Resources["CardBorder"] = text;
+        Resources["LocalBadge"] = surface;
+        Resources["LocalBadgeText"] = text;
+        Resources["StatusSurface"] = surface;
+        Resources["StatusText"] = text;
+        Resources["StatusConnectedSurface"] = surface;
+        Resources["StatusConnectedText"] = text;
+        Resources["PhoneSurface"] = surface;
+        Resources["PhoneText"] = text;
+        Resources["UploadStroke"] = text;
+        Resources["UploadStrokeDashArray"] = new DoubleCollection { 4, 3 };
+        Resources["Focus"] = text;
     }
     private void ConfigureTrayAndWindow()
     {
@@ -104,14 +141,14 @@ public partial class App : System.Windows.Application
         {
             trayImage = (Drawing.Icon)source.Clone();
         }
-        tray = new Forms.NotifyIcon { Text = "USB Relay · Private USB Internet", Icon = trayImage, Visible = true };
+        tray = new Forms.NotifyIcon { Text = UiText.Get("TrayTitle"), Icon = trayImage, Visible = true };
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Open USB Relay", null, (s, a) => view.ShowWindow());
-        menu.Items.Add("Preferences", null, (s, a) => { view.ShowWindow(); view.Page("Settings"); });
-        var disconnectItem = menu.Items.Add("Disconnect", null, async (s, a) => await view.DisconnectAsync());
+        menu.Items.Add(UiText.Get("TrayOpen"), null, (s, a) => view.ShowWindow());
+        menu.Items.Add(UiText.Get("NavPreferences"), null, (s, a) => { view.ShowWindow(); view.Page("Settings"); });
+        var disconnectItem = menu.Items.Add(UiText.Get("Disconnect"), null, async (s, a) => await view.DisconnectAsync());
         disconnectItem.Enabled = false;
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Exit", null, async (s, a) => await ExitAsync());
+        menu.Items.Add(UiText.Get("TrayExit"), null, async (s, a) => await ExitAsync());
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += (s, a) => view.ShowWindow();
         view.Closing += (s, a) => { if (!exiting && view.CurrentSettings.CloseToTray) { a.Cancel = true; HideToTray(); } else if (!exiting) { a.Cancel = true; _ = ExitAsync(); } };
@@ -121,7 +158,7 @@ public partial class App : System.Windows.Application
             disconnectItem.Enabled = !snapshot.PhoneSwitching && snapshot.Serial != "";
             if (tray != null)
             {
-                string label = "USB Relay · " + snapshot.State.Replace('_', ' ');
+                string label = string.Format(CultureInfo.CurrentCulture, UiText.Get("TrayStateFormat"), snapshot.State.Replace('_', ' '));
                 tray.Text = label[..Math.Min(63, label.Length)];
             }
         };
@@ -132,7 +169,7 @@ public partial class App : System.Windows.Application
         if (!trayTip && tray != null)
         {
             trayTip = true;
-            tray.ShowBalloonTip(2500, "USB Relay is still running", "Open the tray icon to reconnect, change preferences or exit.", Forms.ToolTipIcon.Info);
+            tray.ShowBalloonTip(2500, UiText.Get("TrayBalloonTitle"), UiText.Get("TrayBalloonBody"), Forms.ToolTipIcon.Info);
         }
     }
     private async Task ExitAsync()
@@ -188,6 +225,19 @@ public partial class App : System.Windows.Application
             Directory.Delete(folder);
         }
     }
+    private static System.Windows.Controls.TextBlock? FindTextBlock(DependencyObject parent)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+            if (child is System.Windows.Controls.TextBlock text)
+                return text;
+            var nested = FindTextBlock(child);
+            if (nested != null)
+                return nested;
+        }
+        return null;
+    }
     private async Task SelfTest(string[] args)
     {
         string output = args.SkipWhile(v => v != "--output").Skip(1).FirstOrDefault() ?? Path.Combine(Path.GetTempPath(), "usb-relay-preview.png");
@@ -206,7 +256,7 @@ public partial class App : System.Windows.Application
             MainWindow = view;
             trayTip = true;
             ConfigureTrayAndWindow();
-            view.Title = "USB Relay · Synthetic UI preview";
+            view.Title = UiText.Get("PreviewTitle");
             PresentStartup(new Settings { StartMinimized = true, MinimizeToTray = false }, false);
             result["start_minimized_without_window"] = !view.IsVisible && tray!.Visible;
             ((Forms.ToolStripMenuItem)tray!.ContextMenuStrip!.Items[0]).PerformClick();
@@ -219,9 +269,28 @@ public partial class App : System.Windows.Application
             var sharingPhone = new Device { Serial = "sharing-phone", State = "device", Trusted = true, PhoneSharingMessage = "USB tethering is on" };
             var otherPhone = new Device { Serial = "other-phone", State = "device" };
             view.Apply(new Snapshot { Devices = new() { sharingPhone, otherPhone } });
-            result["sharing_phone_uses_its_own_mode"] = !view.ConnectButton.IsEnabled && Equals(view.SharingButton.Content, "Use PC internet");
+            result["sharing_phone_uses_its_own_mode"] = !view.ConnectButton.IsEnabled && view.SharingButton.IsEnabled && Equals(view.SharingButton.Content, UiText.Get("UsePcInternet"));
             view.DeviceSelector.SelectedItem = otherPhone;
-            result["other_phone_can_connect"] = view.ConnectButton.IsEnabled && Equals(view.SharingButton.Content, "Use phone internet");
+            result["other_phone_can_connect"] = view.ConnectButton.IsEnabled && !view.SharingButton.IsEnabled && Equals(view.SharingButton.Content, UiText.Get("UsePhoneInternet"));
+            view.UpdateLayout();
+            var buttonLabelInk = FindTextBlock(view.ConnectButton)?.Foreground as SolidColorBrush;
+            var buttonInk = view.ConnectButton.Foreground as SolidColorBrush;
+            var normalText = (SolidColorBrush)Application.Current.FindResource("Text");
+            result["primary_text_uses_button_color"] = view.ConnectButton.IsEnabled
+                && buttonLabelInk != null && buttonInk != null
+                && buttonLabelInk.Color == buttonInk.Color
+                && buttonLabelInk.Color != normalText.Color;
+            string firstRunGuidance = string.Format(CultureInfo.CurrentCulture, UiText.Get("FirstRunGuidance"), UiText.Get("TrustAndConnect"));
+            bool errorStatesShowGuidance = true;
+            foreach (string state in new[] { "adb_unavailable", "security_error", "approval_required", "error", "connecting" })
+            {
+                view.Apply(new Snapshot { State = state, Message = "Synthetic state check" });
+                errorStatesShowGuidance &= view.HeroGuidance.Visibility == Visibility.Visible
+                    && view.HeroGuidance.Text.Length > 0
+                    && view.HeroGuidance.Text != firstRunGuidance
+                    && !view.HeroGuidance.Text.Contains('{');
+            }
+            result["error_states_show_guidance"] = errorStatesShowGuidance;
             for (int i = 0; i < 30; i++)
                 view.Apply(new Snapshot { State = "connected", Message = "Your phone is using this computer's Internet", Serial = "synthetic-device", HostPin = new string('a', 64), Devices = new() { new Device { Serial = "synthetic-device", Model = "Demo Android phone", State = "device", Trusted = true } }, DownloadMbps = 120 + Math.Sin(i * .35) * 60, UploadMbps = 8 + Math.Cos(i * .4) * 3, DownloadBytes = 536870912, UploadBytes = 16777216, UptimeSeconds = 125, ActiveFlows = 12 });
             await Task.Delay(300);
@@ -244,4 +313,23 @@ public partial class App : System.Windows.Application
         }
         catch (Exception error) { tray?.Dispose(); File.WriteAllText(Path.ChangeExtension(output, "error.txt"), error.ToString()); Shutdown(1); }
     }
+}
+
+public static class UiText
+{
+    private static readonly System.Resources.ResourceManager Resources = new(
+        typeof(UiText).Assembly.GetManifestResourceNames()
+            .First(name => name.EndsWith(".Strings.resources", StringComparison.Ordinal))
+            .Replace(".resources", "", StringComparison.Ordinal),
+        typeof(UiText).Assembly);
+
+    public static string Get(string key) =>
+        Resources.GetString(key) ?? throw new InvalidOperationException("Missing UI string: " + key);
+}
+
+public sealed class StringExtension : MarkupExtension
+{
+    public string Key { get; set; } = "";
+
+    public override object ProvideValue(IServiceProvider serviceProvider) => UiText.Get(Key);
 }
