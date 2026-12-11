@@ -4,7 +4,7 @@ All code, UI text, documentation, issues and pull requests should be in English.
 
 ## Development requirements
 
-Use Windows x64, Go 1.27.4+, .NET 10 SDK, Python 3.10+, Java 21, Android SDK platform 36/build-tools 37.0.0, and ADB for device tests. Android Studio is optional if you install these tools separately. The scripts default to Android Studio's JDK; pass `-Jdk` and `-Sdk` for other locations.
+Use Windows x64, Go 1.27.5+, .NET 10 SDK, Python 3.10+, Java 21, Android SDK platform 36/build-tools 37.0.0, and ADB for device tests. Android Studio is optional if you install these tools separately. The scripts default to Android Studio's JDK; pass `-Jdk` and `-Sdk` for other locations.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ./check.ps1
