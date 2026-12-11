@@ -1,0 +1,31 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Shared colours. Keep one definition per value so the dark UI stays consistent. -->
+    <SolidColorBrush x:Key="Accent" Color="#47D7B5"/>
+    <SolidColorBrush x:Key="AccentForeground" Color="#082D27"/>
+    <SolidColorBrush x:Key="Muted" Color="#91A2B9"/>
+    <SolidColorBrush x:Key="Text" Color="#EAF1FA"/>
+    <SolidColorBrush x:Key="Surface" Color="#0D1623"/>
+    <SolidColorBrush x:Key="Sidebar" Color="#101C2B"/>
+    <SolidColorBrush x:Key="SidebarBorder" Color="#223146"/>
+    <SolidColorBrush x:Key="ButtonSurface" Color="#233248"/>
+    <SolidColorBrush x:Key="Outline" Color="#34445B"/>
+    <SolidColorBrush x:Key="FieldSurface" Color="#0F1A29"/>
+    <SolidColorBrush x:Key="Highlight" Color="#294257"/>
+    <SolidColorBrush x:Key="HighlightText" Color="#EAF1FA"/>
+    <SolidColorBrush x:Key="PopupSurface" Color="#152438"/>
+    <SolidColorBrush x:Key="CardSurface" Color="#142031"/>
+    <SolidColorBrush x:Key="CardBorder" Color="#27364B"/>
+    <SolidColorBrush x:Key="LocalBadge" Color="#173A36"/>
+    <SolidColorBrush x:Key="LocalBadgeText" Color="#68DABE"/>
+    <SolidColorBrush x:Key="StatusSurface" Color="#25374B"/>
+    <SolidColorBrush x:Key="StatusText" Color="#A5B8D1"/>
+    <SolidColorBrush x:Key="StatusConnectedSurface" Color="#174439"/>
+    <SolidColorBrush x:Key="StatusConnectedText" Color="#59E2BB"/>
+    <SolidColorBrush x:Key="PhoneSurface" Color="#1C3342"/>
+    <SolidColorBrush x:Key="PhoneText" Color="#A8C4CC"/>
+    <SolidColorBrush x:Key="UploadStroke" Color="#9C9BFF"/>
+    <!-- Empty in the normal theme; high contrast replaces it with a dashed pattern. -->
+    <DoubleCollection x:Key="UploadStrokeDashArray"/>
+    <SolidColorBrush x:Key="Focus" Color="#47D7B5"/>
+</ResourceDictionary>

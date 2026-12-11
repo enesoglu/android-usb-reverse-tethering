@@ -9,6 +9,7 @@
 - Start and stop the Android companion without waiting for the transient provisioning activity to draw, improving repeated connections on affected phones.
 - Coordinate Windows daemon shutdown with command writes and distinguish Android force-stop from other connection errors.
 - Build with Go 1.27.5, which fixes four standard library vulnerabilities.
+- On Windows, use clearer connection and setup guidance, screen-reader labels, keyboard focus indicators, and Windows contrast themes.
 
 ## 0.5.0-alpha.2
 
