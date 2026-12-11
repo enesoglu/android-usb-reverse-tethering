@@ -12,6 +12,3 @@ USB Relay is a GPL-3.0-only Android USB reverse-tethering tool. These instructio
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for tool versions, Windows/Linux/macOS commands, change expectations, the publication check and release rules.
 
-## Orchestrated rounds
-
-When a run is coordinated by the repository orchestrator, do not edit `CHANGELOG.md`, `README.md`, `docs/*.md`, `site/**` or `version.json`. Report the needed text change to the orchestrator instead.
