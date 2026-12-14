@@ -70,6 +70,8 @@ An APK with another signing key is not silently replaced. A phone whose saved id
 
 The phone opens **USB Relay**. Tap **Connect securely**, then accept Android's **Connection request / VPN** prompt. This grants the app permission to route the phone's traffic through USB.
 
+The Android app shows the current connection status and a next step. If a connection fails, check the USB cable and that USB Relay is open on the computer before you retry.
+
 Android normally permits one VPN per profile. USB Relay replaces another active phone VPN; stop the other VPN first if you need to preserve its connection. You do not need to enable browser-based Install unknown apps for the normal automatic ADB installation.
 
 The Windows app should now show **Connected**. Open a browser on the phone and test a normal HTTPS page. Its internet connection is now going through the computer.

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Development build label (android:label in the development manifest). -->
+    <string name="app_name">USB Reverse Tether</string>
+    <!-- Public build label; the generated public manifest references this string. -->
+    <string name="app_name_public">USB Relay</string>
+
+    <!-- MainActivity -->
+    <string name="main_title">USB Relay</string>
+    <string name="main_eyebrow">PRIVATE INTERNET · OVER USB</string>
+    <string name="main_state_disconnected">Disconnected</string>
+    <string name="main_state_connecting">Connecting</string>
+    <string name="main_state_connected">Connected</string>
+    <string name="main_state_failed">Connection failed</string>
+    <string name="main_state_configuration_error">Setup error</string>
+    <string name="main_state_unknown">Unknown status</string>
+    <string name="main_details_disconnected">Ready to connect.\nTap Connect securely below, or connect from your desktop.\nA new VPN replaces your current phone VPN.</string>
+    <string name="main_details_connecting">Connecting to your computer over USB.\nWait a moment. If it does not finish, tap Disconnect, then tap Connect securely again.</string>
+    <string name="main_details_connected">TLS 1.3 · Verified computer\nYour Internet traffic is passing through USB.\nTo stop, tap Disconnect below.</string>
+    <string name="main_details_failed">The last connection ended with an error.\nCheck the USB cable and that USB Relay is open on your computer, then tap Connect securely to try again.</string>
+    <string name="main_details_needs_setup">Open USB Relay on your computer and choose this phone.\nYou can connect here once setup is complete.</string>
+    <string name="main_details_configuration_error">Setup from your computer did not finish.\nOpen USB Relay on your computer and choose this phone again, then return here.</string>
+    <string name="main_details_unknown">Unknown status.\nIf the connection is not working, tap Disconnect, then tap Connect securely to try again.</string>
+    <string name="main_error_format">Details: %1$s</string>
+    <string name="main_hint">For strict protection against Wi-Fi or mobile fallback, enable Always-on VPN and Block connections without VPN in Android settings.</string>
+    <string name="main_connect">Connect securely</string>
+    <string name="main_disconnect">Disconnect</string>
+    <string name="main_vpn_settings">Android VPN settings</string>
+    <string name="main_about">About and GPL license</string>
+    <string name="main_connect_cd">Connect securely over USB</string>
+    <string name="main_connect_cd_unavailable">Connect securely, unavailable until USB Relay is set up on your computer</string>
+    <string name="main_disconnect_cd">Disconnect the USB VPN connection</string>
+    <string name="main_vpn_settings_cd">Open Android VPN settings</string>
+    <string name="main_about_cd">About USB Relay and the GPL license</string>
+
+    <!-- AboutDialog -->
+    <string name="about_title">About USB Relay</string>
+    <string name="about_message">Copyright 2026 USB Relay contributors.\n\nFree software under GNU GPL version 3 only. You may redistribute and modify it under that license. This program comes with no warranty.</string>
+    <string name="about_view_license">View license</string>
+    <string name="about_source_code">Source code</string>
+    <string name="about_close">Close</string>
+    <string name="about_license_title">GNU GPL version 3</string>
+    <string name="about_license_fallback">The GPL license is also included in the Windows package and source repository.</string>
+    <string name="about_source_url" translatable="false">https://github.com/enesoglu/android-usb-reverse-tethering</string>
+</resources>

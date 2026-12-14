@@ -83,7 +83,11 @@ public final class UsbVpnService extends VpnService {
     private void finishStop(int startId) {
         if (!stopSelfResult(startId)) return;
         current = null;
-        getSharedPreferences("status", MODE_PRIVATE).edit().putString("state", "disconnected").apply();
+        android.content.SharedPreferences status = getSharedPreferences("status", MODE_PRIVATE);
+        // A setup error outlives a stop; only a real session state becomes disconnected.
+        if (!"configuration_error".equals(status.getString("state", ""))) {
+            status.edit().putString("state", "disconnected").apply();
+        }
         handler.removeCallbacks(refresh);
         stopForeground(STOP_FOREGROUND_REMOVE);
     }
@@ -226,7 +230,10 @@ public final class UsbVpnService extends VpnService {
         Session session = current;
         current = null;
         if (session != null) session.close();
-        getSharedPreferences("status", MODE_PRIVATE).edit().putString("state", "disconnected").apply();
+        android.content.SharedPreferences status = getSharedPreferences("status", MODE_PRIVATE);
+        if (!"configuration_error".equals(status.getString("state", ""))) {
+            status.edit().putString("state", "disconnected").apply();
+        }
         handler.removeCallbacks(refresh);
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
