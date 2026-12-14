@@ -8,7 +8,7 @@ The public application ID is `io.github.enesoglu.usbrelay`. Its independent Wind
 
 Back up the encrypted keystore and store its password independently in a secure password manager or encrypted recovery backup. A DPAPI password file alone is tied to the original Windows user and is not a portable recovery method. Do not depend on GitHub Secrets as a readable backup; GitHub does not return secret values. Losing the signing key can prevent normal updates to existing installations.
 
-The GitHub release workflow uses `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` secrets only for trusted tag releases. Base64 is encoding, not encryption; GitHub protects stored secrets. Fork PR builds never receive them. Maintain account MFA, review workflow changes, and do not print or pass secrets in command-line arguments.
+The GitHub release workflow runs its `signed-release` job in the `release` environment, which is configured with required maintainer approval, so a tag push cannot publish without a human review. Keep `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` as `release` environment secrets rather than unguarded repository secrets: environment secrets are only exposed to jobs that pass the approval gate. Base64 is encoding, not encryption; GitHub protects stored secrets. Fork PR builds never receive them. Maintain account MFA, review workflow changes, and do not print or pass secrets in command-line arguments.
 
 ## Build
 

@@ -10,6 +10,9 @@ build/
 # Private development notes and signing material are never published.
 docs/progress.md
 docs/desktop-plan.md
+docs/duet-dev/
+.orchestration/
+audit/
 *.keystore
 *.jks
 *.p12
