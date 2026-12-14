@@ -6,6 +6,8 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -14,18 +16,18 @@ namespace UsbRelayDesktop;
 
 public partial class MainWindow : Window
 {
-    private readonly Backend? backend; private Snapshot current = new(); private bool editing, applying; private readonly Queue<(double down, double up)> history = new(); public event Action<Snapshot>? SnapshotApplied;
+    private readonly Backend? backend; private Snapshot current = new(); private bool editing, applying, restoringSelection; private readonly Queue<(double down, double up)> history = new(); public event Action<Snapshot>? SnapshotApplied;
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
     public MainWindow(Backend? backend)
     {
         InitializeComponent();
         Height = Math.Max(MinHeight, Math.Min(Height, SystemParameters.WorkArea.Height - 40));
         this.backend = backend;
-        SourceInitialized += (s, e) => { int dark = 1; DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref dark, 4); };
+        SourceInitialized += (s, e) => { if (!SystemParameters.HighContrast) { int dark = 1; DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref dark, 4); } };
         if (backend != null)
         {
             backend.Changed += snapshot => Dispatcher.InvokeAsync(() => Apply(snapshot));
-            backend.Failed += message => Dispatcher.InvokeAsync(() => { HeroMessage.Text = message; HeroTitle.Text = "Connection manager needs attention"; StatusText.Text = "UNAVAILABLE"; ShowWindow(); });
+            backend.Failed += message => Dispatcher.InvokeAsync(() => { HeroMessage.Text = message; HeroTitle.Text = UiText.Get("HeroAttention"); StatusText.Text = UiText.Get("StatusUnavailable"); StatusBadge.Background = (Brush)FindResource("StatusSurface"); StatusText.Foreground = (Brush)FindResource("StatusText"); ShowGuidance(UiText.Get("AttentionGuidance")); ShowWindow(); });
         }
     }
     public Settings CurrentSettings => current.Settings;
@@ -41,18 +43,26 @@ public partial class MainWindow : Window
         current = snapshot;
         bool connected = snapshot.State == "connected";
         string? selected = (DeviceSelector.SelectedItem as Device)?.Serial;
-        DeviceSelector.ItemsSource = snapshot.Devices;
+        // Replacing the list clears the selection for a moment; update the buttons once, after it is restored.
+        // An unchanged list keeps its items source so the focused control is not rebuilt every second.
+        if (DevicesChanged(snapshot.Devices))
+        {
+            restoringSelection = true;
+            DeviceSelector.ItemsSource = snapshot.Devices;
+            DeviceSelector.SelectedItem = snapshot.Devices.FirstOrDefault(d => d.Serial == selected) ?? snapshot.Devices.FirstOrDefault(d => d.Serial == snapshot.Serial) ?? snapshot.Devices.FirstOrDefault();
+            restoringSelection = false;
+        }
         DeviceSelector.IsEnabled = snapshot.Devices.Count > 0;
-        DeviceSelector.SelectedItem = snapshot.Devices.FirstOrDefault(d => d.Serial == selected) ?? snapshot.Devices.FirstOrDefault(d => d.Serial == snapshot.Serial) ?? snapshot.Devices.FirstOrDefault();
         UpdateButtons();
         DownloadText.Text = snapshot.DownloadMbps.ToString("F1", CultureInfo.CurrentCulture);
         UploadText.Text = snapshot.UploadMbps.ToString("F1", CultureInfo.CurrentCulture);
-        DownloadTotal.Text = Size(snapshot.DownloadBytes) + " received";
-        UploadTotal.Text = Size(snapshot.UploadBytes) + " sent";
-        UptimeText.Text = connected ? TimeSpan.FromSeconds(snapshot.UptimeSeconds).ToString(@"hh\:mm\:ss") : "—";
-        PressureText.Text = "Queue rejections: " + snapshot.QueueRejections.ToString("N0");
+        DownloadTotal.Text = string.Format(CultureInfo.CurrentCulture, UiText.Get("DownloadTotalFormat"), Size(snapshot.DownloadBytes));
+        UploadTotal.Text = string.Format(CultureInfo.CurrentCulture, UiText.Get("UploadTotalFormat"), Size(snapshot.UploadBytes));
+        UptimeText.Text = connected ? TimeSpan.FromSeconds(snapshot.UptimeSeconds).ToString(@"hh\:mm\:ss") : UiText.Get("UptimePlaceholder");
+        PressureText.Text = string.Format(CultureInfo.CurrentCulture, UiText.Get("QueueRejectionsFormat"), snapshot.QueueRejections.ToString("N0", CultureInfo.CurrentCulture));
         HostPinText.Text = snapshot.HostPin;
-        TrustedList.ItemsSource = snapshot.Trusted;
+        if (TrustedChanged(snapshot.Trusted))
+            TrustedList.ItemsSource = snapshot.Trusted;
         NoTrustedText.Visibility = snapshot.Trusted.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         history.Enqueue((snapshot.DownloadMbps, snapshot.UploadMbps));
         while (history.Count > 30)
@@ -73,15 +83,54 @@ public partial class MainWindow : Window
         }
         SnapshotApplied?.Invoke(snapshot);
     }
+    private bool DevicesChanged(List<Device> next)
+    {
+        if (DeviceSelector.ItemsSource is not IReadOnlyList<Device> currentList || currentList.Count != next.Count)
+            return true;
+        for (int i = 0; i < next.Count; i++)
+        {
+            Device before = currentList[i], after = next[i];
+            if (before.Serial != after.Serial || before.Model != after.Model || before.State != after.State || before.Trusted != after.Trusted || before.PhoneSharingMessage != after.PhoneSharingMessage || before.Pin != after.Pin)
+                return true;
+        }
+        return false;
+    }
+    private bool TrustedChanged(List<Trusted> next)
+    {
+        if (TrustedList.ItemsSource is not IReadOnlyList<Trusted> currentList || currentList.Count != next.Count)
+            return true;
+        for (int i = 0; i < next.Count; i++)
+        {
+            Trusted before = currentList[i], after = next[i];
+            if (before.Serial != after.Serial || before.Model != after.Model || before.Pin != after.Pin || before.PairedAt != after.PairedAt)
+                return true;
+        }
+        return false;
+    }
     private static string Size(ulong value)
     {
         if (value >= 1073741824)
-            return (value / 1073741824.0).ToString("F2") + " GiB";
+            return string.Format(CultureInfo.CurrentCulture, UiText.Get("SizeGiB"), value / 1073741824.0);
         if (value >= 1048576)
-            return (value / 1048576.0).ToString("F1") + " MiB";
+            return string.Format(CultureInfo.CurrentCulture, UiText.Get("SizeMiB"), value / 1048576.0);
         if (value >= 1024)
-            return (value / 1024.0).ToString("F1") + " KiB";
-        return value + " B";
+            return string.Format(CultureInfo.CurrentCulture, UiText.Get("SizeKiB"), value / 1024.0);
+        return string.Format(CultureInfo.CurrentCulture, UiText.Get("SizeBytes"), value);
+    }
+    private void ShowGuidance(string message)
+    {
+        if (HeroGuidance.Text == message)
+            return;
+        HeroGuidance.Text = message;
+        HeroGuidance.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        // WPF does not announce a live region on its own when the text changes. Wait until layout
+        // applied the change so screen readers see the new text, not the previous one.
+        if (message.Length > 0)
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (HeroGuidance.Text == message && HeroGuidance.Visibility == Visibility.Visible)
+                    UIElementAutomationPeer.CreatePeerForElement(HeroGuidance)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
     }
     private void UpdateButtons()
     {
@@ -92,28 +141,56 @@ public partial class MainWindow : Window
 
         HeroMessage.Text = state == "phone_sharing" ? device!.PhoneSharingMessage : current.Message;
         StatusText.Text = state.Replace('_', ' ').ToUpperInvariant();
-        StatusBadge.Background = new SolidColorBrush(connected ? Color.FromRgb(23, 68, 57) : Color.FromRgb(37, 55, 75));
-        StatusText.Foreground = new SolidColorBrush(connected ? Color.FromRgb(89, 226, 187) : Color.FromRgb(165, 184, 209));
+        StatusBadge.Background = (Brush)FindResource(connected ? "StatusConnectedSurface" : "StatusSurface");
+        StatusText.Foreground = (Brush)FindResource(connected ? "StatusConnectedText" : "StatusText");
         HeroTitle.Text = state switch
         {
-            "connected" => "Connected. Privately.",
-            "switching" => "Switching internet direction",
-            "phone_sharing" => "Phone → PC",
-            "reconnecting" => "We'll bring it back.",
-            "waiting_for_phone" => "One quick check on your phone",
-            _ => "Ready when you are"
+            "connected" => UiText.Get("HeroConnected"),
+            "switching" => UiText.Get("HeroSwitching"),
+            "phone_sharing" => UiText.Get("HeroPhoneSharing"),
+            "reconnecting" => UiText.Get("HeroReconnecting"),
+            "waiting_for_phone" => UiText.Get("HeroWaitingForPhone"),
+            "adb_unavailable" => UiText.Get("HeroAdbUnavailable"),
+            "security_error" => UiText.Get("HeroSecurityError"),
+            "approval_required" => UiText.Get("HeroApprovalRequired"),
+            "error" => UiText.Get("HeroError"),
+            "connecting" => UiText.Get("HeroConnecting"),
+            _ => UiText.Get("HeroReady")
         };
-        EncryptionText.Text = sharing ? "Android USB tethering" : connected ? "TLS 1.3 · Paired phone" : "TLS 1.3 when connected";
+        EncryptionText.Text = sharing ? UiText.Get("EncryptionPhoneSharing") : connected ? UiText.Get("EncryptionConnected") : UiText.Get("EncryptionIdle");
+        string guidance = state switch
+        {
+            "connected" => "",
+            "switching" => UiText.Get("SwitchingGuidance"),
+            "phone_sharing" => string.Format(CultureInfo.CurrentCulture, UiText.Get("PhoneSharingGuidance"), UiText.Get("UsePcInternet")),
+            "reconnecting" => UiText.Get("ReconnectingGuidance"),
+            "waiting_for_phone" => UiText.Get("WaitingGuidance"),
+            "adb_unavailable" => UiText.Get("AdbUnavailableGuidance"),
+            "security_error" => UiText.Get("SecurityErrorGuidance"),
+            "approval_required" => UiText.Get("ApprovalRequiredGuidance"),
+            "error" => UiText.Get("ErrorGuidance"),
+            "connecting" => UiText.Get("ConnectingGuidance"),
+            _ => current.Devices.Count == 0
+                ? string.Format(CultureInfo.CurrentCulture, UiText.Get("FirstRunGuidance"), UiText.Get("TrustAndConnect"))
+                : device != null && device.State != "device"
+                    ? UiText.Get("DeviceNotReadyGuidance")
+                    : ""
+        };
+        ShowGuidance(guidance);
 
         ConnectButton.IsEnabled = !current.PhoneSwitching && !sharing &&
             device?.State == "device" && string.IsNullOrEmpty(current.Serial);
-        ConnectButton.Content = device?.Trusted == true ? "Connect securely" : "Trust & connect";
+        ConnectButton.Content = device?.Trusted == true ? UiText.Get("ConnectSecurely") : UiText.Get("TrustAndConnect");
         DisconnectButton.IsEnabled = !current.PhoneSwitching && current.Serial != "";
-        SharingButton.Content = sharing ? "Use PC internet" : "Use phone internet";
+        SharingButton.Content = sharing ? UiText.Get("UsePcInternet") : UiText.Get("UsePhoneInternet");
         SharingButton.IsEnabled = !current.PhoneSwitching && device?.State == "device" &&
             (sharing || (device.Trusted && (current.Serial == "" || device.Serial == current.Serial)));
     }
-    private void DeviceChanged(object sender, SelectionChangedEventArgs e) => UpdateButtons();
+    private void DeviceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!restoringSelection)
+            UpdateButtons();
+    }
     private void Navigate(object sender, RoutedEventArgs e)
     {
         if (sender is Button b)
@@ -134,13 +211,13 @@ public partial class MainWindow : Window
         {
             await backend.Send(method, serial, remember, settings);
         }
-        catch (Exception error) { MessageBox.Show(this, error.Message, "USB Relay", MessageBoxButton.OK, MessageBoxImage.Information); }
+        catch (Exception error) { MessageBox.Show(this, error.Message, UiText.Get("AppTitle"), MessageBoxButton.OK, MessageBoxImage.Information); }
     }
     private async void Connect(object sender, RoutedEventArgs e)
     {
         if (DeviceSelector.SelectedItem is not Device d)
             return;
-        if (!d.Trusted && MessageBox.Show(this, $"Trust {d.Model} and allow it to reconnect automatically?\n\nOnly continue if this is the phone you connected. Its cryptographic identity will be saved after verification.", "Pair this phone", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (!d.Trusted && MessageBox.Show(this, string.Format(CultureInfo.CurrentCulture, UiText.Get("PairPrompt"), d.Model), UiText.Get("PairTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
         await Invoke("connect", d.Serial, true);
     }
@@ -154,9 +231,15 @@ public partial class MainWindow : Window
     }
 
     public async Task DisconnectAsync() => await Invoke("disconnect"); private async void Disconnect(object sender, RoutedEventArgs e) => await DisconnectAsync();
+    private void ForgetLoaded(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        if (button.DataContext is Trusted phone)
+            AutomationProperties.SetName(button, string.Format(CultureInfo.CurrentCulture, UiText.Get("ForgetFormat"), phone.Model));
+    }
     private async void Forget(object sender, RoutedEventArgs e)
     {
-        if (sender is Button b && b.Tag is string serial && MessageBox.Show(this, "Forget this phone and stop any active connection?", "Forget phone", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+        if (sender is Button b && b.Tag is string serial && MessageBox.Show(this, UiText.Get("ForgetPrompt"), UiText.Get("ForgetTitle"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             await Invoke("forget", serial);
     }
     private void EditSettings(object sender, RoutedEventArgs e)
@@ -164,7 +247,7 @@ public partial class MainWindow : Window
         if (!applying)
         {
             editing = true;
-            SavedText.Text = "Unsaved changes";
+            SavedText.Text = UiText.Get("UnsavedChanges");
         }
     }
     private void DnsEdited(object sender, TextChangedEventArgs e)
@@ -172,7 +255,7 @@ public partial class MainWindow : Window
         if (IsLoaded && !applying)
         {
             editing = true;
-            SavedText.Text = "Unsaved changes";
+            SavedText.Text = UiText.Get("UnsavedChanges");
         }
     }
     private async void SaveSettings(object sender, RoutedEventArgs e)
@@ -186,13 +269,13 @@ public partial class MainWindow : Window
             StartupRegistration.Set(next.StartWithWindows, Environment.ProcessPath!);
             await backend.Send("settings", settings: next);
             editing = false;
-            SavedText.Text = "Preferences saved";
+            SavedText.Text = UiText.Get("PreferencesSaved");
         }
-        catch (Exception error) { try { StartupRegistration.Restore(previous); } catch (Exception) { } MessageBox.Show(this, error.Message, "Preferences were not saved", MessageBoxButton.OK, MessageBoxImage.Information); }
+        catch (Exception error) { try { StartupRegistration.Restore(previous); } catch (Exception) { } MessageBox.Show(this, error.Message, UiText.Get("PreferencesErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Information); }
     }
     private void BrowseAdb(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Android Debug Bridge|adb.exe", Title = "Choose adb.exe" };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = UiText.Get("AdbFilter"), Title = UiText.Get("AdbDialogTitle") };
         if (dialog.ShowDialog(this) == true)
             AdbPathText.Text = dialog.FileName;
     }
@@ -201,7 +284,7 @@ public partial class MainWindow : Window
         if (current.HostPin != "")
             Clipboard.SetText(current.HostPin);
     }
-    private void CopyDiagnostics(object sender, RoutedEventArgs e) => Clipboard.SetText($"USB Relay 0.5.0-alpha.2\nState: {current.State}\nEncryption: TLS 1.3 mutual authentication\nActive flows: {current.ActiveFlows}\nQueue rejections: {current.QueueRejections}\nPhones connected: {current.Devices.Count}\nTraffic and device identifiers omitted.");
+    private void CopyDiagnostics(object sender, RoutedEventArgs e) => Clipboard.SetText(string.Format(CultureInfo.CurrentCulture, UiText.Get("DiagnosticsFormat"), UiText.Get("VersionLabel"), current.State, current.ActiveFlows, current.QueueRejections, current.Devices.Count));
     private void Help(object sender, RoutedEventArgs e) => new SetupWindow { Owner = this }.ShowDialog();
     private void OpenLicense(object sender, RoutedEventArgs e) => SetupWindow.Open(Path.Combine(AppContext.BaseDirectory, "LICENSE.txt"));
     private void OpenSource(object sender, RoutedEventArgs e) => SetupWindow.Open("https://github.com/enesoglu/android-usb-reverse-tethering");

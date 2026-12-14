@@ -4,7 +4,6 @@ using System.IO;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 
 namespace UsbRelayDesktop;
 
@@ -22,8 +21,8 @@ internal sealed class SetupWindow : Window
         Height = Math.Min(790, SystemParameters.WorkArea.Height - 40);
         MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = new SolidColorBrush(Color.FromRgb(13, 22, 35));
-        Foreground = Brushes.White;
+        SetResourceReference(BackgroundProperty, "Surface");
+        SetResourceReference(ForegroundProperty, "Text");
         var content = new StackPanel { Margin = new Thickness(30) };
         Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         AddText(content, "Get connected in a few steps", 28, true);
@@ -31,7 +30,7 @@ internal sealed class SetupWindow : Window
         AddText(content, "1 · Prepare this computer", 20, true);
         string found = PlatformTools.FindExisting();
         status = AddText(content, found != "" ? "Google platform tools detected. You can continue to the phone steps." : "ADB is needed to reach your phone. Download the verified Google tools below, or choose your own adb.exe in Preferences.", 14);
-        consent = new CheckBox { Content = "I have read and accept the Android SDK terms for this download.", Margin = new Thickness(0, 12, 0, 8), Foreground = Brushes.White };
+        consent = new CheckBox { Content = "I have read and accept the Android SDK terms for this download.", Margin = new Thickness(0, 12, 0, 8) };
         content.Children.Add(consent);
         var terms = new Button { Content = "Read Google's SDK terms", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
         terms.Click += (s, e) => Open(PlatformTools.Config.TermsUrl);
@@ -58,7 +57,8 @@ internal sealed class SetupWindow : Window
     }
     private static TextBlock AddText(Panel panel, string text, int size, bool bold = false)
     {
-        var block = new TextBlock { Text = text, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, bold ? 18 : 8, 0, 4), Foreground = bold ? Brushes.White : new SolidColorBrush(Color.FromRgb(167, 186, 209)) };
+        var block = new TextBlock { Text = text, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, bold ? 18 : 8, 0, 4) };
+        block.SetResourceReference(TextBlock.ForegroundProperty, bold ? "Text" : "Muted");
         panel.Children.Add(block);
         return block;
     }
