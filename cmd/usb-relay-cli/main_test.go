@@ -18,6 +18,45 @@ import (
 	"github.com/enesoglu/android-usb-reverse-tethering/internal/private"
 )
 
+func TestHelpGroupsFlagsByAction(t *testing.T) {
+	var diagnostic bytes.Buffer
+	if err := run(context.Background(), []string{"-h"}, io.Discard, &diagnostic); err != nil {
+		t.Fatal(err)
+	}
+	help := diagnostic.String()
+	groups := []struct {
+		heading string
+		flags   []string
+	}{
+		{"Devices and connect:", []string{"-adb"}},
+		{"Connect and forget:", []string{"-data", "-dev"}},
+		{"Connect only:", []string{"-apk", "-sha256", "-remember"}},
+	}
+	for i, group := range groups {
+		_, rest, found := strings.Cut(help, group.heading)
+		if !found {
+			t.Fatalf("missing heading %q in help:\n%s", group.heading, help)
+		}
+		if i+1 < len(groups) {
+			rest, _, found = strings.Cut(rest, groups[i+1].heading)
+			if !found {
+				t.Fatalf("missing or misordered group %q", groups[i+1].heading)
+			}
+		}
+		for _, other := range groups {
+			for _, name := range other.flags {
+				want := other.heading == group.heading
+				if got := strings.Contains(rest, "  "+name); got != want {
+					t.Errorf("group %q contains %s: %v, want %v", group.heading, name, got, want)
+				}
+			}
+		}
+	}
+	if !strings.Contains(help, "default development state directory") {
+		t.Error("help does not explain development state directory")
+	}
+}
+
 func TestCompanionChecksum(t *testing.T) {
 	dir := t.TempDir()
 	apk := filepath.Join(dir, "original.apk")
