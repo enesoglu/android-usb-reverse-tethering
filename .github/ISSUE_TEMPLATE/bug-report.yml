@@ -15,7 +15,7 @@ body:
     id: environment
     attributes:
       label: Computer and phone
-      description: Windows version, Android version, phone model, cable/port, installer or portable package
+      description: Computer OS and version, Android version, phone model, cable/port, installer, portable or terminal package
     validations:
       required: true
   - type: textarea

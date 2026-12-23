@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class UsbVpnService extends VpnService {
     private static final int TCP_QUICKACK = 12; // Linux UAPI, missing from Android's public OsConstants.
     private static final int NOTICE = 42;
+    private static final int DOWNLINK_BUFFER = 512 * 1024;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Session current;
     private final Runnable refresh = new Runnable() {
@@ -152,20 +153,18 @@ public final class UsbVpnService extends VpnService {
                     getSharedPreferences("status", MODE_PRIVATE).edit().putString("state", "connected").putString("phase", "transfer").apply();
                 }
             });
+            // Decrypting and TUN injection run on separate threads. On one thread they share a
+            // core's time, and the USB socket stalls whenever the scheduler delays that thread.
+            ByteRing ring = new ByteRing(DOWNLINK_BUFFER);
+            session.ring = ring;
+            if (session.closed) return;
+            new Thread(() -> receive(session, networkInput, ring), "usb-vpn-receive").start();
             byte[] packet = new byte[session.mtu];
-            boolean quickAck = session.quickAckSocket != null;
             while (!session.closed) {
-                if (quickAck && networkInput.available() == 0) {
-                    try {
-                        // Linux may restore delayed ACKs between reads. Small ADB replies then wait behind an ACK.
-                        Os.setsockoptInt(session.quickAckSocket.getFileDescriptor(), OsConstants.IPPROTO_TCP, TCP_QUICKACK, 1);
-                    } catch (ErrnoException ignored) {
-                        quickAck = false;
-                    }
-                }
-                int size = networkInput.readUnsignedShort();
+                ring.readFully(packet, 0, 2);
+                int size = (packet[0] & 255) << 8 | packet[1] & 255;
                 if (size < 20 || size > packet.length) throw new IOException("invalid relay frame size");
-                networkInput.readFully(packet, 0, size);
+                ring.readFully(packet, 0, size);
                 if ((packet[0] >>> 4 & 15) != 4) throw new IOException("invalid relay IP version");
                 try {
                     session.output.write(packet, 0, size);
@@ -183,6 +182,31 @@ public final class UsbVpnService extends VpnService {
             handler.post(() -> {
                 if (current == session) { current = null; handler.removeCallbacks(refresh); stopForeground(STOP_FOREGROUND_REMOVE); stopSelfResult(startId); }
             });
+        }
+    }
+
+    private void receive(Session session, DataInputStream input, ByteRing ring) {
+        IOException failure = null;
+        try {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY);
+            boolean quickAck = session.quickAckSocket != null;
+            do {
+                if (quickAck && input.available() == 0) {
+                    try {
+                        // Linux may restore delayed ACKs between reads. Small ADB replies then wait behind an ACK.
+                        Os.setsockoptInt(session.quickAckSocket.getFileDescriptor(), OsConstants.IPPROTO_TCP, TCP_QUICKACK, 1);
+                    } catch (ErrnoException ignored) {
+                        quickAck = false;
+                    }
+                }
+            } while (ring.fill(input));
+        } catch (IOException error) {
+            failure = error;
+        } catch (RuntimeException error) {
+            failure = new IOException("tunnel receive failed", error);
+        } finally {
+            // The writer drains what already arrived, then reports the failure.
+            ring.close(failure);
         }
     }
 
@@ -251,6 +275,7 @@ public final class UsbVpnService extends VpnService {
         volatile FileInputStream input;
         volatile FileOutputStream output;
         volatile Thread upload;
+        volatile ByteRing ring;
         final AtomicLong up = new AtomicLong();
         final AtomicLong down = new AtomicLong();
         final AtomicLong drops = new AtomicLong();
@@ -258,6 +283,7 @@ public final class UsbVpnService extends VpnService {
         void userStop(){try{synchronized(writeLock){if(networkOutput!=null){networkOutput.writeShort(0);networkOutput.writeByte(1);networkOutput.flush();}}}catch(IOException ignored){}}
         synchronized void close() {
             closed = true;
+            if (ring != null) ring.close(null);
             quiet(quickAckSocket); quiet(socket); quiet(input); quiet(output); quiet(tun);
         }
         private void quiet(Closeable resource) { if (resource != null) { try { resource.close(); } catch (IOException ignored) { } } }

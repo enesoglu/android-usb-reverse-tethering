@@ -15,11 +15,26 @@ These checks support development; they are not an independent security audit or 
 
 ## Performance
 
-Negotiated packet sizing, ready-packet batching and reduced relay buffer copies reduce per-packet overhead in the development build. Throughput also depends on USB negotiation, ADB behavior, phone scheduling, concurrent traffic and the remote endpoint. A fast cable alone does not determine application throughput. Saturation can increase latency, and a fixed minimum rate is not guaranteed.
+Negotiated packet sizing, ready-packet batching and reduced relay buffer copies reduce per-packet overhead. The Android app decrypts the tunnel and writes VPN packets on separate threads. Throughput also depends on USB negotiation, ADB behavior, phone scheduling, concurrent traffic and the remote endpoint. A fast cable alone does not determine application throughput. Saturation can increase latency, and a fixed minimum rate is not guaranteed.
 
-See the [engineering guide](reverse-tethering-engineering.md) for the reasoning behind these choices and the [architecture](architecture.md) for the current implementation. Detailed local measurements and device metadata are not part of the public documentation or release artifacts.
+See the [engineering guide](reverse-tethering-engineering.md) for the reasoning behind these choices and the [architecture](architecture.md) for the current implementation. Raw measurement logs and device identifiers are not part of the public documentation or release artifacts.
 
-### PR #10 and #11 development build
+### Internet speed
+
+In Ookla Speedtest runs on a gigabit internet connection, a phone using USB Relay reached more than 900 Mbps in both download and upload. The computer providing the connection measured about 900 Mbps for download on the same line.
+
+The internet connection was the limit in these tests, so they do not establish the highest speed USB Relay can reach:
+
+- Local transfers through the complete encrypted tunnel, which do not use the internet connection, reached up to 990 Mbps with several parallel downloads.
+- The USB transport alone, without the VPN and encryption, carried more than 1.2 Gbps on one connection and more than 2.5 Gbps on several.
+
+Speeds above one gigabit may therefore be possible with further work on the app. This is an estimate, not a measured or promised result, and faster internet connections have not been tested.
+
+### Effect of separate Android threads (0.5.0-alpha.6)
+
+In local before-and-after tests, moving decryption to its own thread raised parallel downloads from about 600 Mbps to 900–990 Mbps. Median response time during those downloads fell from about 37 ms to 24 ms. These were short development-build transfers on one setup using a SuperSpeed USB link. They did not check payload hashes.
+
+### PR #10 and #11 development build (before 0.5.0-alpha.3)
 
 On one Windows-to-Android USB setup, fresh sessions before and after the benchmark passed local TCP, 100 UDP datagrams and public HTTPS. A trusted phone reconnected after restarting the manager. Changing the ADB path in a connected session took effect for discovery, and disconnect removed the original reverse mapping.
 

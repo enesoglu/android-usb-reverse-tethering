@@ -44,7 +44,7 @@ Get the package and its checksum file from [GitHub Releases](https://github.com/
 - Automatic reconnect for previously trusted phones, including USB detach/reattach.
 - Explicit first pairing and changed-key protection; a serial number alone does not establish trust.
 - Rootless Android VPN with TLS 1.3 mutual authentication.
-- Efficient packet batching and bounded flow control for faster USB links.
+- Speeds that can match the computer's own gigabit internet connection on fast USB links. [Results vary](docs/verification.md#performance).
 - Automatic companion installation and update from the verified desktop bundle.
 - Optional, consent-gated Google platform-tools download with a pinned SHA-256.
 - Per-user Windows installation and a self-contained portable alternative.
@@ -84,7 +84,9 @@ USB Relay shares **PC internet to Android** by default. **Use phone internet** s
 
 ### Will my gigabit connection reach gigabit speeds on Android?
 
-No fixed speed is guaranteed. The current release reduces packet-processing overhead, but the cable, negotiated USB speed, phone scheduling and remote server still affect throughput. See [how the data path works](docs/reverse-tethering-engineering.md) and the [current limitations](docs/verification.md).
+It can. In our Ookla Speedtest runs on a gigabit internet connection, the phone reached more than 900 Mbps in both directions, about as fast as the computer itself. The internet connection was the limit in those tests, so they do not show the highest speed USB Relay can reach. The USB transport has room for more, but faster internet connections have not been tested yet.
+
+Results vary between runs and depend on the cable, USB port, phone, internet connection and test server. No fixed speed is guaranteed. See the [speed tests and limits](docs/verification.md#performance) and [how the data path works](docs/reverse-tethering-engineering.md).
 
 ### Will a paired phone reconnect automatically?
 
@@ -123,7 +125,7 @@ The app installs no network adapter, changes no Windows routing or Internet Conn
 
 ## Security and privacy
 
-The USB tunnel uses TLS 1.3, pinned public keys, and a fresh session nonce. Windows protects identity and pairing files with current-user DPAPI. Linux and macOS use owner-only filesystem permissions. Android keeps its client key in Keystore. Private-network destinations are blocked by default, and the PC itself stays blocked when LAN access is enabled. The next release also treats carrier NAT space (`100.64.0.0/10`) as private and refreshes the list of PC addresses during the session. The app has no telemetry, accounts, cloud relay, or advertising.
+The USB tunnel uses TLS 1.3, pinned public keys, and a fresh session nonce. Windows protects identity and pairing files with current-user DPAPI. Linux and macOS use owner-only filesystem permissions. Android keeps its client key in Keystore. Private-network destinations are blocked by default, and the PC itself stays blocked when LAN access is enabled. The app also treats carrier NAT space (`100.64.0.0/10`) as private and refreshes the list of PC addresses during the session. The app has no telemetry, accounts, cloud relay, or advertising.
 
 This is **not an anonymity VPN**: phone traffic leaves through the computer's internet connection. Android may fall back to Wi-Fi or mobile data after disconnection unless you configure and verify its **Always-on VPN / Block connections without VPN** policy. No independent audit or certification is claimed. See the [threat model](docs/security.md), [privacy notes](PRIVACY.md), and [security reporting policy](SECURITY.md).
 
@@ -154,7 +156,7 @@ The [reverse-tethering engineering guide](docs/reverse-tethering-engineering.md)
 
 ## Roadmap
 
-1. Improve sustained VPN throughput and profile the Go/TLS/Android TUN path.
+1. Improve single-connection download speed and measure sustained upload and other phones.
 2. Expand screen-off, long-duration, QUIC, Windows, and Android device testing.
 3. Add trusted Windows code signing and package-manager distribution after the installer stabilizes.
 4. Evaluate AOA/WinUSB or a virtual-adapter transport through measurements, not assumed speed guarantees.

@@ -124,7 +124,7 @@ Keep the phone unlocked and reconnect. Check Developer options and OEM/work-prof
 
 ### ADB is missing
 
-Open Setup help and use the consent-gated download, or choose an existing absolute `adb.exe` path in Preferences and save it. See [platform-tools setup](https://github.com/enesoglu/android-usb-reverse-tethering/blob/main/docs/INSTALLATION.md#3-make-google-platform-tools-available) for your version’s restart behavior. Running the app from inside a ZIP or leaving its companion files behind will also break setup.
+Open Setup help and use the consent-gated download, or choose an existing absolute `adb.exe` path in Preferences and save it. See [platform-tools setup](https://github.com/enesoglu/android-usb-reverse-tethering/blob/main/docs/INSTALLATION.md#3-make-google-platform-tools-available). Running the app from inside a ZIP or leaving its companion files behind will also break setup.
 
 ### Android asks for VPN permission, or a different VPN stops
 
@@ -148,7 +148,7 @@ Close-to-tray is a preference. Choose Disconnect or tray Exit. This is deliberat
 
 ### Speed is lower than the internet subscription
 
-The cable, negotiated USB link, ADB, encryption, packet relay, phone processing, and application all contribute. USB-C shape and charging wattage do not prove SuperSpeed. Local synthetic VPN benchmarks and public speed tests measure different paths.
+The cable, negotiated USB link, ADB, encryption, packet relay, phone processing, and application all contribute. USB-C shape and charging wattage do not prove SuperSpeed. A slow internet connection or remote server limits the phone too, so compare with a speed test on the computer. Local synthetic VPN benchmarks and public speed tests measure different paths.
 
 ### The VPN stops when the screen is off
 
