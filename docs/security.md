@@ -29,7 +29,7 @@ No traffic content, destination addresses, raw ADB output, tokens or private key
 
 ## Operational limits
 
-The relay forwards IPv4 TCP and UDP. The default on the development branch blocks RFC 1918 private ranges and RFC 6598 shared addresses (`100.64.0.0/10`, used by carrier NAT and Tailscale). This includes DNS resolvers in those ranges. If an upgrade leaves a shared-range resolver blocked, choose a public IPv4 resolver or explicitly enable LAN access and reconnect. The relay checks the PC address list when admitting new flows and refreshes it about once a second during a session. A failed refresh keeps the last successful list. The PC addresses on that list stay blocked with LAN access enabled. See [the changelog](../CHANGELOG.md) for released behavior. Resource limits reduce risk but do not make authenticated traffic incapable of exhausting CPU or bandwidth. UDP loss under congestion is expected and counted.
+The relay forwards IPv4 TCP and UDP. By default, the relay blocks RFC 1918 private ranges and RFC 6598 shared addresses (`100.64.0.0/10`, used by carrier NAT and Tailscale). This includes DNS resolvers in those ranges. If an upgrade leaves a shared-range resolver blocked, choose a public IPv4 resolver or explicitly enable LAN access and reconnect. The relay checks the PC address list when admitting new flows and refreshes it about once a second during a session. A failed refresh keeps the last successful list. The PC addresses on that list stay blocked with LAN access enabled. Resource limits reduce risk but do not make authenticated traffic incapable of exhausting CPU or bandwidth. UDP loss under congestion is expected and counted.
 
 When the tunnel stops, Android may return to Wi-Fi/mobile unless the user enables its OS Always-on/Block-without-VPN policy. Lockdown behavior, reboot/screen-off recovery and OEM background restrictions must be tested on the real phone before claiming strict fallback protection. Turning a preference on in the desktop cannot silently grant Android's VPN permission.
 
@@ -39,7 +39,7 @@ Development APKs use a local development signing key. Public APKs use a separate
 
 1. Extend the passed actual-device mutual-TLS and permission probes with real changed-key, first-consent denial and certificate expiry cases.
 2. Extend the passed cable detach/reattach, manager restart and desktop stop checks with actual phone stop, force-stop, revocation, reboot and screen-off cases.
-3. Run receiver-hashed sustained TCP downloads alongside UDP/QUIC under load; record goodput, loss, latency, CPU and memory. Repeat with a verified SuperSpeed link before gigabit claims.
+3. Run receiver-hashed sustained TCP downloads alongside UDP/QUIC under load; record goodput, loss, latency, CPU and memory. The [SuperSpeed download samples](verification.md#performance) cover one phone and short transfers. Repeat with sustained load and more devices before gigabit claims.
 4. Test Android lockdown/fallback and IPv6 behavior on supported OS versions, including DNS routing.
 5. Review the attack surface independently, establish supported OS versions, vulnerability reporting and dependency update procedures.
 6. Maintain GPL-3.0-only corresponding-source distribution, protected release signing, dependency notices, and independently reviewable release provenance. Windows Authenticode signing remains pending.

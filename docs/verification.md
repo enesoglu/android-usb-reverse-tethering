@@ -15,11 +15,23 @@ These checks support development; they are not an independent security audit or 
 
 ## Performance
 
-Negotiated packet sizing, ready-packet batching and reduced relay buffer copies reduce per-packet overhead in the development build. Throughput also depends on USB negotiation, ADB behavior, phone scheduling, concurrent traffic and the remote endpoint. A fast cable alone does not determine application throughput. Saturation can increase latency, and a fixed minimum rate is not guaranteed.
+Negotiated packet sizing, ready-packet batching and reduced relay buffer copies reduce per-packet overhead. The Android app decrypts the tunnel and writes VPN packets on separate threads. Throughput also depends on USB negotiation, ADB behavior, phone scheduling, concurrent traffic and the remote endpoint. A fast cable alone does not determine application throughput. Saturation can increase latency, and a fixed minimum rate is not guaranteed.
 
-See the [engineering guide](reverse-tethering-engineering.md) for the reasoning behind these choices and the [architecture](architecture.md) for the current implementation. Detailed local measurements and device metadata are not part of the public documentation or release artifacts.
+See the [engineering guide](reverse-tethering-engineering.md) for the reasoning behind these choices and the [architecture](architecture.md) for the current implementation. Raw measurement logs and device identifiers are not part of the public documentation or release artifacts.
 
-### PR #10 and #11 development build
+### Android downlink threads (0.5.0-alpha.5)
+
+Development builds with and without the separate decryption thread were compared in alternating VPN sessions on a Samsung Galaxy S23 Ultra with Android 17 and one Windows 11 PC. The USB link ran at SuperSpeed with ADB 37.0.0. The phone downloaded 192 MiB per run from an HTTP server on the PC, and rates use the byte counts and times reported by `curl` on the phone.
+
+| Test | Before | After |
+| --- | --- | --- |
+| Four parallel downloads | 577–613 Mbps | 901–990 Mbps |
+| One download | 533–572 Mbps | 619–677 Mbps |
+| Median time to first byte during four downloads | 36.1 / 37.9 ms | 23.8 / 23.5 ms |
+
+No dropped VPN packets were recorded. These runs lasted a few seconds and did not check payload hashes. The traffic never left the PC, so they do not measure internet speed. In a single Cloudflare sample per build, the phone reached 512 Mbps before and 630 Mbps after, while the PC reached 719–794 Mbps. Upload speed, long sessions, other phones and USB 2.0 links were not measured.
+
+### PR #10 and #11 development build (before 0.5.0-alpha.3)
 
 On one Windows-to-Android USB setup, fresh sessions before and after the benchmark passed local TCP, 100 UDP datagrams and public HTTPS. A trusted phone reconnected after restarting the manager. Changing the ADB path in a connected session took effect for discovery, and disconnect removed the original reverse mapping.
 

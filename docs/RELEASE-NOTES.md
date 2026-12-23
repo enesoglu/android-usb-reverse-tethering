@@ -1,12 +1,12 @@
-# USB Relay 0.5.0-alpha.4
+# USB Relay 0.5.0-alpha.5
 
-USB Relay shares your computer's internet with Android over USB. This release makes the phone in use easier to find when several phones are attached or paired.
+USB Relay shares your computer's internet with Android over USB. This release speeds up downloads on the phone.
 
 ## What's changed
 
-- The connected phone is listed first on the Connection and Your devices pages of the Windows app.
-- The Windows app selects the active phone on the Connection page when it opens or another phone connects. A phone you pick yourself stays selected during reconnect attempts.
-- `sha256sum -c SHA256SUMS.txt` now works on Linux. The checksum list previously used Windows line endings.
+- Phone downloads are faster on fast USB links. The Android app now decrypts the tunnel and writes VPN packets on separate threads, so one busy CPU core no longer holds up both.
+
+On a Samsung Galaxy S23 Ultra over a SuperSpeed USB connection, four local downloads through the VPN rose from 577–613 Mbps to 901–990 Mbps. A single download rose from 533–572 Mbps to 619–677 Mbps. These tests used development builds, one phone, and one Windows PC, with files served by that PC. Internet speed also depends on your connection.
 
 ## Downloads
 
