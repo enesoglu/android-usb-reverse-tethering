@@ -11,6 +11,7 @@ import (
 	"github.com/enesoglu/android-usb-reverse-tethering/internal/identity"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -536,4 +537,40 @@ func TestSwitchingOnePhoneKeepsOtherPhoneSharingPreference(t *testing.T) {
 	if restore := m.config.PhoneShares["previous-phone"]; restore != "mtp" {
 		t.Fatalf("the other phone's restore mode changed to %q", restore)
 	}
+}
+
+func TestSnapshotListsActivePhoneFirst(t *testing.T) {
+	m, backend, ctx := fixture(t, true)
+	active := backend.devices[0]
+	backend.set(adb.Device{Serial: "b-phone", State: "device", Transport: "2"}, active, adb.Device{Serial: "a-phone", State: "device", Transport: "3"})
+	// Pairing order differs from serial order, so the test also covers that it is kept.
+	m.config.Trusted = append([]Trusted{{Serial: "z-paired", Pin: "z"}, {Serial: "c-paired", Pin: "c"}}, m.config.Trusted...)
+	check := func(wantDevices, wantTrusted []string) {
+		t.Helper()
+		snapshot := m.Snapshot()
+		var devices, trusted []string
+		for _, d := range snapshot.Devices {
+			devices = append(devices, d.Serial)
+		}
+		for _, p := range snapshot.Trusted {
+			trusted = append(trusted, p.Serial)
+		}
+		if !slices.Equal(devices, wantDevices) {
+			t.Errorf("devices = %v, want %v", devices, wantDevices)
+		}
+		if !slices.Equal(trusted, wantTrusted) {
+			t.Errorf("trusted = %v, want %v", trusted, wantTrusted)
+		}
+	}
+	m.poll(ctx)
+	waitFor(t, func() bool { return m.Snapshot().State == "connected" })
+	check([]string{"synthetic-phone", "a-phone", "b-phone"}, []string{"synthetic-phone", "z-paired", "c-paired"})
+	// Connection attempts must not reorder the lists on every retry.
+	m.mu.Lock()
+	m.active.connected = false
+	m.mu.Unlock()
+	check([]string{"a-phone", "b-phone", "synthetic-phone"}, []string{"z-paired", "c-paired", "synthetic-phone"})
+	m.Disconnect()
+	waitFor(t, func() bool { return m.Snapshot().Serial == "" })
+	check([]string{"a-phone", "b-phone", "synthetic-phone"}, []string{"z-paired", "c-paired", "synthetic-phone"})
 }

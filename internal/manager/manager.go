@@ -503,7 +503,22 @@ func (m *Manager) Snapshot() Snapshot {
 		}
 		out.Devices = append(out.Devices, device)
 	}
-	sort.Slice(out.Devices, func(i, j int) bool { return out.Devices[i].Serial < out.Devices[j].Serial })
+	// The connected phone leads both lists. A phone that is still connecting keeps
+	// its place, so repeated attempts do not move entries around.
+	connected := ""
+	if m.active != nil && m.active.connected {
+		connected = m.active.device.Serial
+	}
+	sort.Slice(out.Devices, func(i, j int) bool {
+		a, b := out.Devices[i].Serial, out.Devices[j].Serial
+		if (a == connected) != (b == connected) {
+			return a == connected
+		}
+		return a < b
+	})
+	sort.SliceStable(out.Trusted, func(i, j int) bool {
+		return out.Trusted[i].Serial == connected && out.Trusted[j].Serial != connected
+	})
 	if s := m.active; s != nil {
 		out.Serial = s.device.Serial
 		out.DownloadBytes = s.metrics.OutBytes.Load()

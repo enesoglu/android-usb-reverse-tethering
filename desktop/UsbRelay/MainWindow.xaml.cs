@@ -16,7 +16,7 @@ namespace UsbRelayDesktop;
 
 public partial class MainWindow : Window
 {
-    private readonly Backend? backend; private Snapshot current = new(); private bool editing, applying, restoringSelection; private readonly Queue<(double down, double up)> history = new(); public event Action<Snapshot>? SnapshotApplied;
+    private readonly Backend? backend; private Snapshot current = new(); private bool editing, applying, restoringSelection; private string lastActiveSerial = ""; private string? manualSerial; private readonly Queue<(double down, double up)> history = new(); public event Action<Snapshot>? SnapshotApplied;
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
     public MainWindow(Backend? backend)
     {
@@ -49,13 +49,11 @@ public partial class MainWindow : Window
         string? selected = (DeviceSelector.SelectedItem as Device)?.Serial;
         // Replacing the list clears the selection for a moment; update the buttons once, after it is restored.
         // An unchanged list keeps its items source so the focused control is not rebuilt every second.
+        restoringSelection = true;
         if (DevicesChanged(snapshot.Devices))
-        {
-            restoringSelection = true;
             DeviceSelector.ItemsSource = snapshot.Devices;
-            DeviceSelector.SelectedItem = snapshot.Devices.FirstOrDefault(d => d.Serial == selected) ?? snapshot.Devices.FirstOrDefault(d => d.Serial == snapshot.Serial) ?? snapshot.Devices.FirstOrDefault();
-            restoringSelection = false;
-        }
+        DeviceSelector.SelectedItem = PreferredDevice(snapshot.Serial, selected);
+        restoringSelection = false;
         DeviceSelector.IsEnabled = snapshot.Devices.Count > 0;
         UpdateButtons();
         DownloadText.Text = snapshot.DownloadMbps.ToString("F1", CultureInfo.CurrentCulture);
@@ -86,6 +84,21 @@ public partial class MainWindow : Window
             applying = false;
         }
         SnapshotApplied?.Invoke(snapshot);
+    }
+    // Follow the active phone until the user picks another one. That choice lasts while its phone
+    // stays attached and no different phone becomes active, so retries do not undo it.
+    private Device? PreferredDevice(string activeSerial, string? selected)
+    {
+        var devices = (IReadOnlyList<Device>)DeviceSelector.ItemsSource;
+        if (activeSerial != "" && activeSerial != lastActiveSerial)
+        {
+            lastActiveSerial = activeSerial;
+            manualSerial = null;
+        }
+        var manual = devices.FirstOrDefault(d => d.Serial == manualSerial);
+        if (manual == null)
+            manualSerial = null;
+        return manual ?? devices.FirstOrDefault(d => d.Serial == activeSerial) ?? devices.FirstOrDefault(d => d.Serial == selected) ?? devices.FirstOrDefault();
     }
     private bool DevicesChanged(List<Device> next)
     {
@@ -192,8 +205,10 @@ public partial class MainWindow : Window
     }
     private void DeviceChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!restoringSelection)
-            UpdateButtons();
+        if (restoringSelection)
+            return;
+        manualSerial = (DeviceSelector.SelectedItem as Device)?.Serial;
+        UpdateButtons();
     }
     private void Navigate(object sender, RoutedEventArgs e)
     {

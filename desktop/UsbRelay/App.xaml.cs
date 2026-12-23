@@ -307,6 +307,29 @@ public partial class App : System.Windows.Application
             result["unchanged_lists_preserve_items_source"] = ReferenceEquals(view.DeviceSelector.ItemsSource, deviceSource) && ReferenceEquals(view.TrustedList.ItemsSource, trustedSource);
             view.Apply(new Snapshot { State = "disconnected", Devices = new() { new Device { Serial = "unauth", State = "unauthorized" } } });
             result["unauthorized_phone_shows_guidance"] = view.HeroGuidance.Visibility == Visibility.Visible && view.HeroGuidance.Text == UiText.Get("DeviceNotReadyGuidance");
+            Snapshot TwoPhones(string active) => new()
+            {
+                Serial = active,
+                Devices = new() { new Device { Serial = "first-phone", State = "device", Trusted = true }, new Device { Serial = "second-phone", State = "device", Trusted = true } }
+            };
+            string? SelectedSerial() => (view.DeviceSelector.SelectedItem as Device)?.Serial;
+            view.Apply(new Snapshot());
+            view.Apply(TwoPhones(""));
+            view.Apply(TwoPhones("second-phone"));
+            result["active_phone_is_selected"] = SelectedSerial() == "second-phone";
+            view.DeviceSelector.SelectedIndex = 0;
+            view.Apply(TwoPhones("second-phone"));
+            result["manual_selection_is_kept"] = SelectedSerial() == "first-phone";
+            view.Apply(TwoPhones(""));
+            view.Apply(TwoPhones("second-phone"));
+            result["retry_keeps_manual_selection"] = SelectedSerial() == "first-phone";
+            view.DeviceSelector.SelectedIndex = 1;
+            view.Apply(TwoPhones("first-phone"));
+            result["newly_active_phone_replaces_manual_selection"] = SelectedSerial() == "first-phone";
+            view.Apply(new Snapshot { Devices = new() { new Device { Serial = "second-phone", State = "device", Trusted = true } } });
+            view.Apply(TwoPhones(""));
+            view.Apply(TwoPhones("first-phone"));
+            result["returning_active_phone_is_selected"] = SelectedSerial() == "first-phone";
             var setup = new SetupWindow();
             result["setup_window_uses_palette_resources"] = Equals(setup.Background, FindResource("Surface")) && Equals(setup.Foreground, FindResource("Text"));
             for (int i = 0; i < 30; i++)

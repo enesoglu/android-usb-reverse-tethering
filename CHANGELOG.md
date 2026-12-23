@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Write the release checksum list with LF line endings, so `sha256sum -c SHA256SUMS.txt` works on Linux.
+- List the connected phone first on the Connection and Your devices pages.
+- On Windows, select the active phone on the Connection page when the app opens or another phone connects. A phone you pick yourself stays selected during reconnect attempts.
 
 ## 0.5.0-alpha.3
 
