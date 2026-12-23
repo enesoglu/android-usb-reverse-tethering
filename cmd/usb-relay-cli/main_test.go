@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/enesoglu/android-usb-reverse-tethering/internal/adb"
 	"github.com/enesoglu/android-usb-reverse-tethering/internal/private"
 )
 
@@ -98,4 +99,42 @@ esac
 	if _, err := os.Stat(filepath.Join(state, "settings"+private.Extension)); !os.IsNotExist(err) {
 		t.Fatalf("a pairing was written before phone authentication: %v", err)
 	}
+}
+
+func TestSelectedADBList(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "adb")
+	script := `#!/bin/sh
+[ "$*" = "devices -l" ] || exit 1
+printf '%s' 'List of devices attached
+synthetic-duplicate device usb:1-1 transport_id:7
+synthetic-single device usb:1-2 transport_id:8
+synthetic-duplicate device usb:1-3 transport_id:9
+'
+`
+	if err := os.WriteFile(path, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("duplicate transports", func(t *testing.T) {
+		client := selectedADB{Client: adb.Client{Path: adb.NewExePath(path)}, serial: "synthetic-duplicate"}
+		devices, err := client.List(t.Context())
+		if err == nil || !strings.Contains(err.Error(), "more than one ADB transport has that serial") {
+			t.Fatalf("expected duplicate transport error, got %v", err)
+		}
+		if len(devices) != 0 {
+			t.Fatalf("ambiguous serial returned devices: %+v", devices)
+		}
+	})
+
+	t.Run("single match", func(t *testing.T) {
+		client := selectedADB{Client: adb.Client{Path: adb.NewExePath(path)}, serial: "synthetic-single"}
+		devices, err := client.List(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(devices) != 1 || devices[0].Serial != client.serial || devices[0].Transport != "8" {
+			t.Fatalf("expected only the selected device on transport 8, got %+v", devices)
+		}
+	})
 }
