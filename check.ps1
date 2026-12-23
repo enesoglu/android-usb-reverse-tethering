@@ -13,10 +13,12 @@ try {
     & "$PSScriptRoot\build-android.ps1" -Jdk $Jdk -Sdk $Sdk
     & "$PSScriptRoot\build-security-test.ps1" -Jdk $Jdk -Sdk $Sdk
     New-Item -ItemType Directory -Force -Path "$PSScriptRoot\build\test-classes" | Out-Null
-    & "$Jdk\bin\javac.exe" --release 8 -classpath "$PSScriptRoot\build\classes" -d "$PSScriptRoot\build\test-classes" "$PSScriptRoot\tests\java\FrameDecoderTest.java" "$PSScriptRoot\tests\java\ConnectionPolicyTest.java"
+    & "$Jdk\bin\javac.exe" --release 8 -classpath "$PSScriptRoot\build\classes" -d "$PSScriptRoot\build\test-classes" "$PSScriptRoot\tests\java\FrameDecoderTest.java" "$PSScriptRoot\tests\java\ConnectionPolicyTest.java" "$PSScriptRoot\tests\java\ByteRingTest.java"
     if ($LASTEXITCODE -ne 0) { throw 'Java test compilation failed' }
     & "$Jdk\bin\java.exe" -cp "$PSScriptRoot\build\classes;$PSScriptRoot\build\test-classes" FrameDecoderTest
     if ($LASTEXITCODE -ne 0) { throw 'Java protocol tests failed' }
+    & "$Jdk\bin\java.exe" -cp "$PSScriptRoot\build\classes;$PSScriptRoot\build\test-classes" ByteRingTest
+    if ($LASTEXITCODE -ne 0) { throw 'Java downlink buffer tests failed' }
     & "$Jdk\bin\java.exe" -cp "$PSScriptRoot\build\classes;$PSScriptRoot\build\test-classes" dev.usbreverse.lab.ConnectionPolicyTest
     if ($LASTEXITCODE -ne 0) { throw 'Android reconnect policy tests failed' }
     dotnet format whitespace desktop/UsbRelay/UsbRelay.csproj --verify-no-changes --no-restore --verbosity quiet
