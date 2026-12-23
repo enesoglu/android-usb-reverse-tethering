@@ -1,15 +1,12 @@
-# USB Relay 0.5.0-alpha.3
+# USB Relay 0.5.0-alpha.4
 
-USB Relay shares your computer's internet with Android over USB. This release adds Turkish, clearer guidance in both apps, and more dependable reconnects.
+USB Relay shares your computer's internet with Android over USB. This release makes the phone in use easier to find when several phones are attached or paired.
 
 ## What's changed
 
-- The Android and Windows apps are available in Turkish. They follow the system language.
-- Both apps say what to do next at each stage of a connection. The Windows app adds screen-reader labels, keyboard focus indicators, and support for contrast themes. The Android app supports larger text.
-- The phone can connect while another app is pinned to its screen.
-- A new ADB path in the Windows app works without a restart.
-- Addresses in `100.64.0.0/10`, including Tailscale, now need the local network permission. The computer's own addresses stay blocked when they change during a session.
-- Built with Go 1.27.5, which fixes four standard library vulnerabilities.
+- The connected phone is listed first on the Connection and Your devices pages of the Windows app.
+- The Windows app selects the active phone on the Connection page when it opens or another phone connects. A phone you pick yourself stays selected during reconnect attempts.
+- `sha256sum -c SHA256SUMS.txt` now works on Linux. The checksum list previously used Windows line endings.
 
 ## Downloads
 
