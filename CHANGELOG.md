@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On Android, decrypt the tunnel and write VPN packets on separate threads. Phone downloads no longer stall on one thread waiting for a CPU core, which raises sustained download speed on fast USB links.
+
 ## 0.5.0-alpha.4
 
 - Write the release checksum list with LF line endings, so `sha256sum -c SHA256SUMS.txt` works on Linux.
