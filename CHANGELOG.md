@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.5.0-alpha.5
+## 0.5.0-alpha.6
 
 - On Android, decrypt the tunnel and write VPN packets on separate threads. Phone downloads no longer stall on one thread waiting for a CPU core, which raises sustained download speed on fast USB links.
 

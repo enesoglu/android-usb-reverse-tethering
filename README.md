@@ -44,7 +44,7 @@ Get the package and its checksum file from [GitHub Releases](https://github.com/
 - Automatic reconnect for previously trusted phones, including USB detach/reattach.
 - Explicit first pairing and changed-key protection; a serial number alone does not establish trust.
 - Rootless Android VPN with TLS 1.3 mutual authentication.
-- Efficient packet batching and bounded flow control for faster USB links.
+- Speeds that can match the computer's own gigabit internet connection on fast USB links. [Results vary](docs/verification.md#performance).
 - Automatic companion installation and update from the verified desktop bundle.
 - Optional, consent-gated Google platform-tools download with a pinned SHA-256.
 - Per-user Windows installation and a self-contained portable alternative.
@@ -84,7 +84,9 @@ USB Relay shares **PC internet to Android** by default. **Use phone internet** s
 
 ### Will my gigabit connection reach gigabit speeds on Android?
 
-It can come close on fast hardware, but no fixed speed is guaranteed. On one Galaxy S23 Ultra over SuperSpeed USB, four parallel downloads from the PC reached 901–990 Mbps through the VPN, and a single download reached 619–677 Mbps. The cable, negotiated USB speed, phone, internet connection and remote server all affect your result. See the [test method and limits](docs/verification.md#performance) and [how the data path works](docs/reverse-tethering-engineering.md).
+It can. In our Ookla Speedtest runs on a gigabit internet connection, the phone reached more than 900 Mbps in both directions, about as fast as the computer itself. The internet connection was the limit in those tests, so they do not show the highest speed USB Relay can reach. The USB transport has room for more, but faster internet connections have not been tested yet.
+
+Results vary between runs and depend on the cable, USB port, phone, internet connection and test server. No fixed speed is guaranteed. See the [speed tests and limits](docs/verification.md#performance) and [how the data path works](docs/reverse-tethering-engineering.md).
 
 ### Will a paired phone reconnect automatically?
 
