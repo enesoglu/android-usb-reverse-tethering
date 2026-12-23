@@ -35,14 +35,26 @@ func run(ctx context.Context, args []string, output, diagnostic io.Writer) error
 	flags.SetOutput(diagnostic)
 	flags.Usage = func() {
 		fmt.Fprintln(diagnostic, "Usage: usb-relay-cli [options] devices | connect SERIAL | forget SERIAL")
-		flags.PrintDefaults()
+		group := func(heading string, names ...string) {
+			fmt.Fprintln(diagnostic, "\n"+heading)
+			for _, name := range names {
+				value, description := flag.UnquoteUsage(flags.Lookup(name))
+				if value != "" {
+					value = " " + value
+				}
+				fmt.Fprintf(diagnostic, "  -%s%s\n    \t%s\n", name, value, description)
+			}
+		}
+		group("Devices and connect:", "adb")
+		group("Connect and forget:", "data", "dev")
+		group("Connect only:", "apk", "sha256", "remember")
 	}
 	adbPath := flags.String("adb", "", "absolute path to adb (default: Android SDK or PATH)")
 	dataDir := flags.String("data", "", "absolute path to the private state directory")
 	apk := flags.String("apk", "", "path to the signed Android companion APK, required for connect")
 	checksum := flags.String("sha256", "", "expected SHA-256 of the companion APK, required for connect")
 	remember := flags.Bool("remember", false, "keep this phone's identity and reconnect on USB reattach")
-	development := flags.Bool("dev", false, "use the development companion package")
+	development := flags.Bool("dev", false, "use the development companion package and default development state directory")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil

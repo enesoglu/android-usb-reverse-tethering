@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Group terminal help options by the commands that use them, including the development state directory.
 - Write the release checksum list with LF line endings, so `sha256sum -c SHA256SUMS.txt` works on Linux.
 
 ## 0.5.0-alpha.3
