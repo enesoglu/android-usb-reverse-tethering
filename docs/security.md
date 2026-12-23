@@ -39,7 +39,7 @@ Development APKs use a local development signing key. Public APKs use a separate
 
 1. Extend the passed actual-device mutual-TLS and permission probes with real changed-key, first-consent denial and certificate expiry cases.
 2. Extend the passed cable detach/reattach, manager restart and desktop stop checks with actual phone stop, force-stop, revocation, reboot and screen-off cases.
-3. Run receiver-hashed sustained TCP downloads alongside UDP/QUIC under load; record goodput, loss, latency, CPU and memory. The [SuperSpeed download samples](verification.md#performance) cover one phone and short transfers. Repeat with sustained load and more devices before gigabit claims.
+3. Run receiver-hashed sustained TCP downloads alongside UDP/QUIC under load; record goodput, loss, latency, CPU and memory. The current [speed tests](verification.md#performance) are short. Repeat with sustained load and more devices before guaranteeing a speed.
 4. Test Android lockdown/fallback and IPv6 behavior on supported OS versions, including DNS routing.
 5. Review the attack surface independently, establish supported OS versions, vulnerability reporting and dependency update procedures.
 6. Maintain GPL-3.0-only corresponding-source distribution, protected release signing, dependency notices, and independently reviewable release provenance. Windows Authenticode signing remains pending.

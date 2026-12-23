@@ -19,17 +19,20 @@ Negotiated packet sizing, ready-packet batching and reduced relay buffer copies 
 
 See the [engineering guide](reverse-tethering-engineering.md) for the reasoning behind these choices and the [architecture](architecture.md) for the current implementation. Raw measurement logs and device identifiers are not part of the public documentation or release artifacts.
 
-### Android downlink threads (0.5.0-alpha.5)
+### Internet speed
 
-Development builds with and without the separate decryption thread were compared in alternating VPN sessions on a Samsung Galaxy S23 Ultra with Android 17 and one Windows 11 PC. The USB link ran at SuperSpeed with ADB 37.0.0. The phone downloaded 192 MiB per run from an HTTP server on the PC, and rates use the byte counts and times reported by `curl` on the phone.
+In Ookla Speedtest runs on a gigabit internet connection, a phone using USB Relay reached more than 900 Mbps in both download and upload. The computer providing the connection measured about 900 Mbps for download on the same line. Results varied between runs, and upload was lower in some of them on both devices.
 
-| Test | Before | After |
-| --- | --- | --- |
-| Four parallel downloads | 577–613 Mbps | 901–990 Mbps |
-| One download | 533–572 Mbps | 619–677 Mbps |
-| Median time to first byte during four downloads | 36.1 / 37.9 ms | 23.8 / 23.5 ms |
+The internet connection was the limit in these tests, so they do not establish the highest speed USB Relay can reach:
 
-No dropped VPN packets were recorded. These runs lasted a few seconds and did not check payload hashes. The traffic never left the PC, so they do not measure internet speed. In a single Cloudflare sample per build, the phone reached 512 Mbps before and 630 Mbps after, while the PC reached 719–794 Mbps. Upload speed, long sessions, other phones and USB 2.0 links were not measured.
+- Local transfers through the complete encrypted tunnel, which do not use the internet connection, reached up to 990 Mbps with several parallel downloads. A single download was slower, at up to 677 Mbps.
+- The USB transport alone, without the VPN and encryption, carried more than 1.2 Gbps on one connection and more than 2.5 Gbps on several.
+
+Speeds above one gigabit may therefore be possible with further work on the app. This is an estimate, not a measured or promised result, and faster internet connections have not been tested.
+
+### Effect of separate Android threads (0.5.0-alpha.6)
+
+In local before-and-after tests, moving decryption to its own thread raised parallel downloads from about 600 Mbps to 900–990 Mbps. Median response time during those downloads fell from about 37 ms to 24 ms. These were short development-build transfers on one setup using a SuperSpeed USB link. They did not check payload hashes.
 
 ### PR #10 and #11 development build (before 0.5.0-alpha.3)
 

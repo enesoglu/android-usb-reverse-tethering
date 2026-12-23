@@ -1,4 +1,4 @@
-# USB Relay 0.5.0-alpha.5
+# USB Relay 0.5.0-alpha.6
 
 USB Relay shares your computer's internet with Android over USB. This release speeds up downloads on the phone.
 
@@ -6,7 +6,7 @@ USB Relay shares your computer's internet with Android over USB. This release sp
 
 - Phone downloads are faster on fast USB links. The Android app now decrypts the tunnel and writes VPN packets on separate threads, so one busy CPU core no longer holds up both.
 
-On a Samsung Galaxy S23 Ultra over a SuperSpeed USB connection, four local downloads through the VPN rose from 577–613 Mbps to 901–990 Mbps. A single download rose from 533–572 Mbps to 619–677 Mbps. These tests used development builds, one phone, and one Windows PC, with files served by that PC. Internet speed also depends on your connection.
+In our Speedtest runs on a gigabit internet connection, the phone reached more than 900 Mbps in both directions, about as fast as the computer. The internet connection was the limit, and faster ones have not been tested. Results vary with the cable, USB port, phone and network. [Speed tests and limits](https://github.com/enesoglu/android-usb-reverse-tethering/blob/main/docs/verification.md#performance).
 
 ## Downloads
 
