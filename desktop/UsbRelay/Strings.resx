@@ -17,7 +17,7 @@
   <data name="BrandShort" xml:space="preserve"><value>USB</value></data>
   <data name="BrandRelay" xml:space="preserve"><value>R E L A Y</value></data>
   <data name="Tagline" xml:space="preserve"><value>A closer connection.</value></data>
-  <data name="VersionLabel" xml:space="preserve"><value>USB Relay 0.5.0-alpha.4</value></data>
+  <data name="VersionLabel" xml:space="preserve"><value>USB Relay 0.5.0-alpha.5</value></data>
   <data name="LocalBadge" xml:space="preserve"><value>●  LOCAL · NO CLOUD</value></data>
   <data name="PreviewTitle" xml:space="preserve"><value>USB Relay · Synthetic UI preview</value></data>
 

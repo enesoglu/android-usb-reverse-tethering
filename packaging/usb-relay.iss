@@ -1,5 +1,5 @@
 #ifndef Version
-  #define Version "0.5.0-alpha.4"
+  #define Version "0.5.0-alpha.5"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\build\release\windows-x64"
