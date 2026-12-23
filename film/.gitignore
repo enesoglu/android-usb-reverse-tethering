@@ -1,0 +1,6 @@
+frames/
+out/
+venv/
+share.png
+tex/prof/
+tex/*.html
