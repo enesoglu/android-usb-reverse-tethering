@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Write the release checksum list with LF line endings, so `sha256sum -c SHA256SUMS.txt` works on Linux.
+- List the connected phone first on the Connection and Your devices pages.
 
 ## 0.5.0-alpha.3
 
