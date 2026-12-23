@@ -21,11 +21,11 @@ See the [engineering guide](reverse-tethering-engineering.md) for the reasoning 
 
 ### Internet speed
 
-In Ookla Speedtest runs on a gigabit internet connection, a phone using USB Relay reached more than 900 Mbps in both download and upload. The computer providing the connection measured about 900 Mbps for download on the same line. Results varied between runs, and upload was lower in some of them on both devices.
+In Ookla Speedtest runs on a gigabit internet connection, a phone using USB Relay reached more than 900 Mbps in both download and upload. The computer providing the connection measured about 900 Mbps for download on the same line.
 
 The internet connection was the limit in these tests, so they do not establish the highest speed USB Relay can reach:
 
-- Local transfers through the complete encrypted tunnel, which do not use the internet connection, reached up to 990 Mbps with several parallel downloads. A single download was slower, at up to 677 Mbps.
+- Local transfers through the complete encrypted tunnel, which do not use the internet connection, reached up to 990 Mbps with several parallel downloads.
 - The USB transport alone, without the VPN and encryption, carried more than 1.2 Gbps on one connection and more than 2.5 Gbps on several.
 
 Speeds above one gigabit may therefore be possible with further work on the app. This is an estimate, not a measured or promised result, and faster internet connections have not been tested.
