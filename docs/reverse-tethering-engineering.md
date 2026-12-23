@@ -87,6 +87,8 @@ Use established TLS implementations, authenticated peers, pinned identities and 
 
 Thread scheduling can also affect a foreground VPN service, especially when its owning application is not the visible application. Scheduling sensitivity should be measured alongside CPU time and device state. A targeted worker-priority adjustment is different from realtime execution, CPU pinning or disabling power management. It does not establish a fixed throughput floor across devices.
 
+A worker's CPU usage can hide a scheduling limit. A thread that runs for half of a transfer may spend the other half runnable but waiting for a core, so it looks half idle while it limits the pipeline. Linux reports both times in `/proc/<pid>/task/<tid>/schedstat`. Splitting that work can help more than raising its priority. USB Relay decrypts the tunnel on one Android thread and writes TUN packets on another, with a bounded buffer between them. A full buffer pauses decryption, so backpressure still reaches the sender. [Downlink buffer](../android/src/ByteRing.java), [measured effect](verification.md#performance).
+
 ## 8. What accessory mode and Tetrd teach
 
 Android Open Accessory is an alternative to ADB. The computer acts as USB host; the phone enters Android accessory mode and exposes bulk endpoints. An Android application obtains permission to access the accessory stream. AOA can coexist with a debugging interface, so a requirement to enable debugging does not prove payload travels through ADB. [AOA protocol](https://source.android.com/docs/core/interaction/accessories/aoa).
