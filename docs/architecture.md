@@ -16,7 +16,7 @@ The relay reuses an uplink read buffer and writes downlink packets from netstack
 
 ## Module boundaries
 
-- `internal/private`: bounded state I/O and atomic replacement. Windows uses current-user DPAPI. Linux and macOS use owner-only files and lock the state directory during each command that uses it.
+- `internal/private`: bounded state I/O and atomic replacement. Windows uses current-user DPAPI. Linux and macOS use owner-only files. The Windows daemon and each terminal command that uses the state directory lock it until they exit.
 - `internal/identity`: persistent P-256 certificate/key and SPKI pin. A corrupt identity or missing identity beside existing pairing state fails closed rather than silently resetting trust.
 - `internal/securetunnel`: TLS authentication, exact peer validation, ALPN and enrollment boundary.
 - `internal/relay`: packet validation, gVisor TCP/UDP forwarding, destination policy, fair bounded queue and aggregate metrics.
