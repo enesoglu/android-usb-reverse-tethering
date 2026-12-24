@@ -136,9 +136,13 @@ public final class UsbVpnService extends VpnService {
             if(session.mtu<1500||session.mtu>session.config.mtu)throw new IOException("invalid negotiated MTU");
             socket.setSoTimeout(0);
             session.phase = "establish";
-            ParcelFileDescriptor tun = new Builder().setSession(getApplicationInfo().loadLabel(getPackageManager()).toString()).setMtu(session.mtu)
+            Builder builder = new Builder().setSession(getApplicationInfo().loadLabel(getPackageManager()).toString()).setMtu(session.mtu)
                 .addAddress("10.100.0.2", 32).addRoute("0.0.0.0", 0).addDnsServer(session.config.dns)
-                .setBlocking(false).establish();
+                .setBlocking(false);
+            // With a private source address, Android prefers IPv4 for hosts that support both.
+            // Without an IPv6 address and route, Android blocks IPv6 for apps in this VPN.
+            if (session.config.ipv6) builder.addAddress("fd3c:8f1e:62d7::2", 128).addRoute("::", 0);
+            ParcelFileDescriptor tun = builder.establish();
             if (tun == null) throw new IOException("VPN permission unavailable");
             session.tun = tun;
             session.input = new ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.dup(tun.getFileDescriptor()));
@@ -167,7 +171,8 @@ public final class UsbVpnService extends VpnService {
                 int size = (packet[0] & 255) << 8 | packet[1] & 255;
                 if (size < 20 || size > packet.length) throw new IOException("invalid relay frame size");
                 ring.readFully(packet, 0, size);
-                if ((packet[0] >>> 4 & 15) != 4) throw new IOException("invalid relay IP version");
+                int version = packet[0] >>> 4 & 15;
+                if (version != 4 && !(version == 6 && session.config.ipv6)) throw new IOException("invalid relay IP version");
                 window.fromRelay(packet, size);
             }
         } catch (Exception error) {

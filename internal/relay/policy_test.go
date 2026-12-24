@@ -41,6 +41,53 @@ func TestPolicyBlocksHostAddressesWithLAN(t *testing.T) {
 	}
 }
 
+func TestHostAddressCacheFindsIPv6Sites(t *testing.T) {
+	network := func(text string) net.Addr {
+		ip, subnet, err := net.ParseCIDR(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &net.IPNet{IP: ip, Mask: subnet.Mask}
+	}
+	addresses, lookupErr := []net.Addr(nil), errors.New("enumeration failed")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cache := newHostAddressCache(ctx, time.Hour, func() ([]net.Addr, error) { return addresses, lookupErr })
+	internet := netip.MustParseAddr("2a02:db80::1")
+	if !cache.ContainsSite(internet) {
+		t.Fatal("address was treated as public before the PC's addresses were known")
+	}
+	addresses, lookupErr = []net.Addr{
+		network("192.168.1.5/24"), network("fe80::5/64"), network("::1/128"), network("fd00::5/64"),
+		network("2a00:1450:4001:1::5/64"), network("2a00:1450:4001:1::6/128"), // stable and temporary
+		&net.IPAddr{IP: net.ParseIP("2a01:4f8:1:2::5")}, // no mask
+		network("2600:1f00::5/40"),                      // larger on-link network
+	}, nil
+	cache.reload()
+	for text, want := range map[string]bool{
+		"2a00:1450:4001:1::9":  true,  // same network
+		"2a00:1450:4001:ff::9": true,  // another network of the same site
+		"2a00:1450:4002::9":    false, // next site
+		"2a01:4f8:1:ffff::9":   true,
+		"2a01:4f8:2::9":        false,
+		"2600:1f00:ff::9":      true,
+		"2600:1f00:100::9":     false,
+		"2a02:db80::1":         false,
+	} {
+		if got := cache.ContainsSite(netip.MustParseAddr(text)); got != want {
+			t.Errorf("ContainsSite(%s) = %v, want %v", text, got, want)
+		}
+	}
+	if !cache.Contains(netip.MustParseAddr("2a00:1450:4001:1::6")) {
+		t.Error("the PC's temporary address is unknown")
+	}
+	addresses, lookupErr = nil, errors.New("enumeration failed")
+	cache.reload()
+	if !cache.ContainsSite(netip.MustParseAddr("2a00:1450:4001:1::9")) || cache.ContainsSite(internet) {
+		t.Error("failed refresh dropped the known sites")
+	}
+}
+
 func TestHostAddressCacheRefreshes(t *testing.T) {
 	var mu sync.Mutex
 	current := []net.Addr{&net.IPNet{IP: net.ParseIP("192.168.1.5"), Mask: net.CIDRMask(24, 32)}}

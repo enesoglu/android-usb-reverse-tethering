@@ -30,7 +30,7 @@ func TestHelpGroupsFlagsByAction(t *testing.T) {
 	}{
 		{"Devices and connect:", []string{"-adb"}},
 		{"Connect and forget:", []string{"-data", "-dev"}},
-		{"Connect only:", []string{"-apk", "-sha256", "-remember"}},
+		{"Connect only:", []string{"-apk", "-sha256", "-remember", "-ipv6"}},
 	}
 	for i, group := range groups {
 		_, rest, found := strings.Cut(help, group.heading)

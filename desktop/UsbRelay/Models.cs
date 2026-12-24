@@ -17,6 +17,10 @@ public sealed class Settings
     {
         get; set;
     }
+    public bool AllowIPv6
+    {
+        get; set;
+    }
     public string DNS { get; set; } = "1.1.1.1";
 }
 public sealed class Device

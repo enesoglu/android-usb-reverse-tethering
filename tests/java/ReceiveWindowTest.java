@@ -218,6 +218,16 @@ public final class ReceiveWindowTest {
         reset.window.fromRelay(rst, rst.length);
         check(reset.resets == 1, "reset was not delivered");
 
+        // IPv6 packets pass through unchanged, even if their bytes look like a tracked IPv4 connection.
+        Full mixed = new Full();
+        byte[] ipv6 = packet(true, 40000, Full.RELAY + 2 * Full.WINDOW, Full.PHONE, ACK, 1000, 2, new byte[100], 100, false);
+        ipv6[0] = 0x65;
+        byte[] original = ipv6.clone();
+        mixed.window.fromPhone(ipv6, ipv6.length);
+        check(java.util.Arrays.equals(ipv6, original), "IPv6 upload was changed");
+        mixed.window.fromRelay(ipv6, ipv6.length);
+        check(mixed.sent.size() == 1 && java.util.Arrays.equals(mixed.sent.peek(), original), "IPv6 download was held or changed");
+
         // Many paused apps together stay within the memory budget.
         ArrayDeque<Connection> all = new ArrayDeque<>();
         Connection[] byPort = new Connection[70000];

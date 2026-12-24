@@ -9,7 +9,15 @@ import (
 	"time"
 )
 
-type flowKey [13]byte
+// flowKey holds both addresses, both ports and the transport protocol. IPv4
+// addresses fill only the first eight address bytes.
+type flowKey [37]byte
+
+const (
+	keyPorts    = 32
+	keyProtocol = 36
+)
+
 type queuedPacket struct {
 	packet *stack.PacketBuffer
 	at     time.Time
@@ -44,14 +52,22 @@ func keyFor(packet *stack.PacketBuffer) (flowKey, bool) {
 	var key flowKey
 	network := packet.NetworkHeader().Slice()
 	transport := packet.TransportHeader().Slice()
-	if len(network) >= 20 {
+	switch {
+	case len(network) >= 40 && network[0]>>4 == 6:
+		copy(key[:keyPorts], network[8:40])
+		key[keyProtocol] = network[6]
+		// Fragments name their transport protocol in the fragment header.
+		if network[6] == ipv6Fragment && len(network) >= 48 {
+			key[keyProtocol] = network[40]
+		}
+	case len(network) >= 20:
 		copy(key[:8], network[12:20])
-		key[12] = network[9]
+		key[keyProtocol] = network[9]
 	}
 	if len(transport) >= 4 {
-		copy(key[8:12], transport[:4])
+		copy(key[keyPorts:keyProtocol], transport[:4])
 	}
-	return key, key[12] == 17
+	return key, key[keyProtocol] == 17
 }
 func (q *fairQueue) push(packet *stack.PacketBuffer) bool { return q.tryPush(packet, true) }
 

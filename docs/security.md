@@ -19,7 +19,7 @@ The PC can observe traffic that is not independently end-to-end encrypted. This 
 | Phone identity | P-256 non-exportable Android Keystore key | Actual Go/Android TLS and synthetic non-exportable-key signing passed |
 | Executable discovery | Absolute ADB paths only; rejected current-directory/PATH ErrDot and relative SDK candidates | Search-path hijack regression test |
 | Local management | Parent-owned stdio, no control network listener | Architecture and desktop lifecycle check |
-| Network destinations | Deny PC-local and link-local addresses, and private LAN by default | Destination policy tests; explicit diagnostic port allowlist |
+| Network destinations | Deny PC-local and link-local addresses, and private LAN by default. IPv6 uses an allowlist and treats the PC's site as LAN | Destination policy tests and fuzzing; explicit diagnostic port allowlist |
 | Congestion | Bounded per-flow/global queue, stale UDP drop, flow cap with longest-idle eviction, deadlines | Queue cap/fairness/staleness and full flow pool tests; sustained device load pending |
 | Cleanup/reconnect | Scoped mapping lease, cancellation, stop suppression, key mismatch lockout | Manager tests plus actual cable detach/reconnect and application restart passed |
 | Companion tampering | Embedded Windows hashes or an explicit CLI checksum verify the local APK. The installed APK hash is checked on every session, and changed APKs go through Android signature enforcement | Changed-file rejection, actual signed device update and exact-file comparison |
@@ -29,7 +29,13 @@ No traffic content, destination addresses, raw ADB output, tokens or private key
 
 ## Operational limits
 
-The relay forwards IPv4 TCP and UDP. By default, the relay blocks RFC 1918 private ranges and RFC 6598 shared addresses (`100.64.0.0/10`, used by carrier NAT and Tailscale). This includes DNS resolvers in those ranges. If an upgrade leaves a shared-range resolver blocked, choose a public IPv4 resolver or explicitly enable LAN access and reconnect. The relay checks the PC address list when admitting new flows and refreshes it about once a second during a session. A failed refresh keeps the last successful list. The PC addresses on that list stay blocked with LAN access enabled. Until the first lookup succeeds, the relay refuses all new flows. Resource limits reduce risk but do not make authenticated traffic incapable of exhausting CPU or bandwidth. UDP loss under congestion is expected and counted.
+The relay forwards TCP and UDP over IPv4, and over IPv6 if the user allows it and the PC has a public IPv6 connection. IPv6 is off by default. By default, the relay blocks RFC 1918 private ranges and RFC 6598 shared addresses (`100.64.0.0/10`, used by carrier NAT and Tailscale). This includes DNS resolvers in those ranges. If an upgrade leaves a shared-range resolver blocked, choose a public IPv4 resolver or explicitly enable LAN access and reconnect. The relay checks the PC address list when admitting new flows and refreshes it about once a second during a session. A failed refresh keeps the last successful list. The PC addresses on that list stay blocked with LAN access enabled. Until the first lookup succeeds, the relay refuses all new flows.
+
+Over IPv6, local devices usually have public addresses. The relay therefore treats the `/48` around each public PC address as LAN and blocks it by default, together with private `fc00::/7` addresses. It always blocks the well-known ranges that embed an IPv4 address, such as NAT64, 6to4 and Teredo. Two cases cannot be recognized from the PC's addresses: a local network that uses an unrelated public prefix, such as a second internet provider, and the router's own public address if it lies outside the site's `/48`. Their firewalls must protect them, as they do from the internet.
+
+When allowed, IPv6 traffic uses the PC's own IPv6 connection. If a VPN on the PC covers only IPv4 and does not block IPv6, IPv6 traffic from the phone bypasses that VPN, as it does for programs on the PC.
+
+Resource limits reduce risk but do not make authenticated traffic incapable of exhausting CPU or bandwidth. UDP loss under congestion is expected and counted.
 
 When the tunnel stops, Android may return to Wi-Fi/mobile unless the user enables its OS Always-on/Block-without-VPN policy. Lockdown behavior, reboot/screen-off recovery and OEM background restrictions must be tested on the real phone before claiming strict fallback protection. Turning a preference on in the desktop cannot silently grant Android's VPN permission.
 
@@ -40,7 +46,7 @@ Development APKs use a local development signing key. Public APKs use a separate
 1. Extend the passed actual-device mutual-TLS and permission probes with real changed-key, first-consent denial and certificate expiry cases.
 2. Extend the passed cable detach/reattach, manager restart and desktop stop checks with actual phone stop, force-stop, revocation, reboot and screen-off cases.
 3. Run receiver-hashed sustained TCP downloads alongside UDP/QUIC under load; record goodput, loss, latency, CPU and memory. The current [speed tests](verification.md#performance) are short. Repeat with sustained load and more devices before guaranteeing a speed.
-4. Test Android lockdown/fallback and IPv6 behavior on supported OS versions, including DNS routing.
+4. Test Android lockdown/fallback and IPv6 forwarding on supported OS versions, including DNS routing and address preference.
 5. Review the attack surface independently, establish supported OS versions, vulnerability reporting and dependency update procedures.
 6. Maintain GPL-3.0-only corresponding-source distribution, protected release signing, dependency notices, and independently reviewable release provenance. Windows Authenticode signing remains pending.
 

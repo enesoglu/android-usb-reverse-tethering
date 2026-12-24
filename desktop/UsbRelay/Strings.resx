@@ -112,6 +112,8 @@ Only continue if this is the phone you connected. Its cryptographic identity wil
   <data name="NetworkAccess" xml:space="preserve"><value>Network access</value></data>
   <data name="AllowLan" xml:space="preserve"><value>Allow access to other devices on my local network</value></data>
   <data name="AllowLanHelp" xml:space="preserve"><value>Allowing LAN access also permits carrier NAT addresses (100.64.0.0/10), including Tailscale. The PC itself stays blocked.</value></data>
+  <data name="AllowIPv6" xml:space="preserve"><value>Allow IPv6</value></data>
+  <data name="AllowIPv6Help" xml:space="preserve"><value>Most people do not need this. Turn it on to reach IPv6-only sites and services. The PC needs an IPv6 internet connection.</value></data>
   <data name="DnsLabel" xml:space="preserve"><value>DNS server (IPv4)</value></data>
   <data name="PlatformToolsHeading" xml:space="preserve"><value>Android platform tools</value></data>
   <data name="PlatformToolsHelp" xml:space="preserve"><value>USB Relay can find ADB automatically. Save an explicit path to use it for new connections without restarting.</value></data>

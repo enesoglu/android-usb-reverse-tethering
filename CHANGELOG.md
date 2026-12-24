@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Optionally reach IPv6-only sites and services from the phone when the computer has a public IPv6 connection. Turn on **Allow IPv6** in the Windows preferences or add `-ipv6` in the terminal app. It is off by default, which keeps the phone's VPN IPv4-only. Android still prefers IPv4 for hosts that support both, though an app can make its own choice. Local devices with public IPv6 addresses stay blocked unless LAN access is on.
 - Group terminal help options by the commands that use them, including the development state directory.
 - Forget a disconnected phone that was left in phone sharing mode. It no longer resumes sharing or connects automatically when it returns.
 - On Windows, prevent two sign-in sessions of the same user, for example over Remote Desktop, from running USB Relay on the same saved pairings. A second copy could keep trusting a forgotten phone and restore its pairing.
