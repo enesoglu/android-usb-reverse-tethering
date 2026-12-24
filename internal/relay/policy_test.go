@@ -89,6 +89,42 @@ func TestHostAddressCacheRefreshes(t *testing.T) {
 	}
 }
 
+func TestHostAddressCacheBlocksUntilFirstLookupSucceeds(t *testing.T) {
+	host, internet := netip.MustParseAddr("192.168.1.5"), netip.MustParseAddr("1.1.1.1")
+	for _, entry := range []struct {
+		name      string
+		addresses []net.Addr
+		err       error
+	}{
+		{"error", nil, errors.New("enumeration failed")},
+		{"error with partial list", []net.Addr{&net.IPAddr{IP: net.ParseIP("127.0.0.1")}}, errors.New("enumeration failed")},
+		{"empty list", nil, nil},
+		{"unusable list", []net.Addr{&net.TCPAddr{IP: net.ParseIP("192.168.1.5")}, &net.IPNet{}}, nil},
+	} {
+		t.Run(entry.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			addresses, lookupErr := entry.addresses, entry.err
+			// The timer never fires here, so the test drives each reload.
+			cache := newHostAddressCache(ctx, time.Hour, func() ([]net.Addr, error) { return addresses, lookupErr })
+			policy := Policy{AllowLAN: true, IsHostAddress: cache.Contains}
+			if policy.allow(host, 443) || policy.allow(internet, 443) {
+				t.Fatal("destination was allowed before the PC's addresses were known")
+			}
+			addresses, lookupErr = []net.Addr{&net.IPNet{IP: net.ParseIP("192.168.1.5"), Mask: net.CIDRMask(24, 32)}}, nil
+			cache.reload()
+			if policy.allow(host, 443) || !policy.allow(internet, 443) {
+				t.Fatal("successful lookup did not restore normal filtering")
+			}
+			addresses, lookupErr = entry.addresses, entry.err
+			cache.reload()
+			if policy.allow(host, 443) || !policy.allow(internet, 443) {
+				t.Fatal("failed lookup replaced the last known addresses")
+			}
+		})
+	}
+}
+
 func waitUntil(t *testing.T, condition func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(2 * time.Second); !condition(); time.Sleep(time.Millisecond) {
