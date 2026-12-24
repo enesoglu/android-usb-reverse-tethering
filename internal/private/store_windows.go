@@ -15,6 +15,32 @@ import (
 
 const Extension = ".dpapi"
 
+// ErrInUse reports that another process holds the data directory lock.
+var ErrInUse = errors.New("USB Relay is already using this data directory")
+
+// Lock reserves a data directory until the returned file is closed.
+func Lock(dir string) (*os.File, error) {
+	if !filepath.IsAbs(dir) {
+		return nil, errors.New("private data directory must be an absolute path")
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	file, err := os.OpenFile(filepath.Join(dir, "session.lock"), os.O_RDWR|os.O_CREATE, 0600)
+	if err != nil {
+		return nil, err
+	}
+	err = windows.LockFileEx(windows.Handle(file.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, new(windows.Overlapped))
+	if err != nil {
+		file.Close()
+		if errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
+			return nil, ErrInUse
+		}
+		return nil, err
+	}
+	return file, nil
+}
+
 func protect(data []byte, decrypt bool) ([]byte, error) {
 	if len(data) == 0 {
 		return nil, errors.New("empty protected data")

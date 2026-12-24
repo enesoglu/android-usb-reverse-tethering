@@ -10,6 +10,7 @@ import (
 	"github.com/enesoglu/android-usb-reverse-tethering/internal/adb"
 	"github.com/enesoglu/android-usb-reverse-tethering/internal/identity"
 	"io"
+	"maps"
 	"net"
 	"slices"
 	"strconv"
@@ -573,4 +574,77 @@ func TestSnapshotListsActivePhoneFirst(t *testing.T) {
 	m.Disconnect()
 	waitFor(t, func() bool { return m.Snapshot().Serial == "" })
 	check([]string{"a-phone", "b-phone", "synthetic-phone"}, []string{"z-paired", "c-paired", "synthetic-phone"})
+}
+
+func TestForgetAbsentSharingPhoneStaysForgottenAfterReattach(t *testing.T) {
+	m, f, ctx := fixture(t, true)
+	m.config.Trusted = append(m.config.Trusted, Trusted{Serial: "other-phone", Pin: "other-pin"})
+	m.config.PhoneShares = map[string]string{"synthetic-phone": "mtp", "other-phone": "ptp"}
+	f.usbState = "rndis,adb"
+	m.poll(ctx)
+	f.set()
+	m.poll(ctx)
+	var saves []Config
+	m.save = func(config Config) error { saves = append(saves, config); return nil }
+
+	if err := m.Forget("synthetic-phone"); err != nil {
+		t.Fatalf("could not forget a disconnected sharing phone: %v", err)
+	}
+	if len(saves) != 1 {
+		t.Fatalf("pairing and sharing mode took %d saves", len(saves))
+	}
+	for _, config := range []Config{saves[0], m.config} {
+		if len(config.Trusted) != 1 || config.Trusted[0].Serial != "other-phone" || !maps.Equal(config.PhoneShares, map[string]string{"other-phone": "ptp"}) {
+			t.Fatalf("unexpected records after forgetting: %+v %v", config.Trusted, config.PhoneShares)
+		}
+	}
+
+	// Unplugging resets the USB mode, which made a remembered phone resume sharing.
+	for transport, state := range map[string]string{"2": "adb", "3": "rndis,adb"} {
+		f.mu.Lock()
+		f.usbState = state
+		f.mu.Unlock()
+		f.set(adb.Device{Serial: "synthetic-phone", State: "device", Transport: transport})
+		m.poll(ctx)
+		m.poll(ctx)
+		snapshot := m.Snapshot()
+		if f.count() != 0 || snapshot.PhoneSwitching || showsPhoneSharing(snapshot, "synthetic-phone") || len(saves) != 1 {
+			t.Fatalf("forgotten phone resumed after returning in %q mode", state)
+		}
+	}
+}
+
+func TestForgetRefusesSharingPhoneThatMayBeAttached(t *testing.T) {
+	for _, state := range []string{"device", "unauthorized", "offline", "not listed yet"} {
+		t.Run(state, func(t *testing.T) {
+			m, f, ctx := fixture(t, true)
+			m.config.PhoneShares = map[string]string{"synthetic-phone": "mtp"}
+			f.usbState = "rndis,adb"
+			if state != "not listed yet" {
+				f.set(adb.Device{Serial: "synthetic-phone", State: state, Transport: "1"})
+				m.poll(ctx)
+			}
+			if m.Forget("synthetic-phone") == nil {
+				t.Fatal("forgot a phone that may still be in USB tethering mode")
+			}
+			if m.trust("synthetic-phone").Pin == "" || !m.isSharing("synthetic-phone") {
+				t.Fatal("refused request changed the saved records")
+			}
+		})
+	}
+}
+
+func TestFailedForgetKeepsSharingPhoneRecords(t *testing.T) {
+	m, f, ctx := fixture(t, true)
+	m.config.PhoneShares = map[string]string{"synthetic-phone": "mtp"}
+	f.set()
+	m.poll(ctx)
+	attempted := false
+	m.save = func(Config) error { attempted = true; return errors.New("synthetic write failure") }
+	if m.Forget("synthetic-phone") == nil || !attempted {
+		t.Fatal("save failure was not reported")
+	}
+	if m.trust("synthetic-phone").Pin == "" || m.config.PhoneShares["synthetic-phone"] != "mtp" {
+		t.Fatal("failed write changed the saved records")
+	}
 }
