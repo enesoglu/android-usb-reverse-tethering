@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Group terminal help options by the commands that use them, including the development state directory.
+- Forget a disconnected phone that was left in phone sharing mode. It no longer resumes sharing or connects automatically when it returns.
 
 ## 0.5.0-alpha.6
 
