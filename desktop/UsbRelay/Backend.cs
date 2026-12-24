@@ -54,6 +54,7 @@ public sealed class Backend : IAsyncDisposable
     }
     private async Task ReadOutput()
     {
+        bool fatal = false;
         try
         {
             while (process != null && await process.StandardOutput.ReadLineAsync() is string line)
@@ -71,6 +72,7 @@ public sealed class Backend : IAsyncDisposable
                 }
                 else if (type == "fatal")
                 {
+                    fatal = true;
                     Failed?.Invoke(root.GetProperty("message").GetString() ?? "Private manager could not start");
                 }
                 else if (type == "result")
@@ -87,7 +89,7 @@ public sealed class Backend : IAsyncDisposable
             }
         }
         catch (Exception) { if (!stopping) Failed?.Invoke("The private connection manager stopped unexpectedly."); }
-        finally { if (!stopping) Failed?.Invoke("The connection manager is unavailable."); foreach (var item in pending.Values) item.TrySetException(new IOException("Manager disconnected")); }
+        finally { if (!stopping && !fatal) Failed?.Invoke("The connection manager is unavailable."); foreach (var item in pending.Values) item.TrySetException(new IOException("Manager disconnected")); }
     }
     private async Task DrainErrors()
     {
