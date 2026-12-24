@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Group terminal help options by the commands that use them, including the development state directory.
+- Keep new connections and DNS lookups working when one phone app opens many connections or contacts unresponsive hosts. At the 256-flow limit, the relay now closes the flow that has been idle longest instead of refusing the new one.
 
 ## 0.5.0-alpha.6
 

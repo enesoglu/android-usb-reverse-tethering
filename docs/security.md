@@ -20,7 +20,7 @@ The PC can observe traffic that is not independently end-to-end encrypted. This 
 | Executable discovery | Absolute ADB paths only; rejected current-directory/PATH ErrDot and relative SDK candidates | Search-path hijack regression test |
 | Local management | Parent-owned stdio, no control network listener | Architecture and desktop lifecycle check |
 | Network destinations | Deny PC-local and link-local addresses, and private LAN by default | Destination policy tests; explicit diagnostic port allowlist |
-| Congestion | Bounded per-flow/global queue, stale UDP drop, flow cap, deadlines | Queue cap/fairness/staleness tests; sustained device load pending |
+| Congestion | Bounded per-flow/global queue, stale UDP drop, flow cap with longest-idle eviction, deadlines | Queue cap/fairness/staleness and full flow pool tests; sustained device load pending |
 | Cleanup/reconnect | Scoped mapping lease, cancellation, stop suppression, key mismatch lockout | Manager tests plus actual cable detach/reconnect and application restart passed |
 | Companion tampering | Embedded Windows hashes or an explicit CLI checksum verify the local APK. The installed APK hash is checked on every session, and changed APKs go through Android signature enforcement | Changed-file rejection, actual signed device update and exact-file comparison |
 | Startup | Opt-in HKCU sign-in command with quoted path, rollback | Temporary registry-value self-test |
