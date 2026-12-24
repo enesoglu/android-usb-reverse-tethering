@@ -30,6 +30,8 @@ public final class ReceiveWindow {
         int granted;           // Bytes offered beyond the real window.
         int passed;            // End of the data already written to the TUN.
         int relayAck;
+        boolean timed;         // A timestamp was sent to Android.
+        int time;              // Latest timestamp sent to Android.
         boolean finished;
         final ArrayDeque<byte[]> held = new ArrayDeque<>();
     }
@@ -48,9 +50,9 @@ public final class ReceiveWindow {
         long key = key(p, 16, tcp + 2, tcp);
         if ((flags & SYN) != 0) {
             Flow flow = new Flow();
-            flow.scale = windowScale(p, tcp, size);
+            flow.scale = windowScale(p, tcp);
             if (flows.size() >= MAX_FLOWS) prune();
-            Flow old = flows.size() < MAX_FLOWS ? flows.put(key, flow) : flows.remove(key);
+            Flow old = flows.size() < MAX_FLOWS || flows.containsKey(key) ? flows.put(key, flow) : flows.remove(key);
             if (old != null) synchronized (old) { drop(old); }
             return;
         }
@@ -85,7 +87,7 @@ public final class ReceiveWindow {
         int flags = p[tcp + 13];
         synchronized (flow) {
             if ((flags & SYN) != 0) {
-                flow.relayScales = flow.scale >= 0 && windowScale(p, tcp, size) >= 0;
+                flow.relayScales = flow.scale >= 0 && windowScale(p, tcp) >= 0;
                 flow.passed = int32(p, tcp + 4) + 1;
                 flow.relayAck = int32(p, tcp + 8);
                 tun.write(p, size);
@@ -118,6 +120,7 @@ public final class ReceiveWindow {
                 if (flow.held.isEmpty()) pass(flow, p, size, tcp, end); else acknowledge(flow, p, tcp);
                 return;
             }
+            if (end - flow.offered > 0) return; // Never hold more than was offered.
             if (seq - next <= 0 && end - next > 0) {
                 if (int32(p, tcp + 8) - flow.relayAck > 0) acknowledge(flow, p, tcp);
                 flow.held.add(java.util.Arrays.copyOf(p, size));
@@ -149,30 +152,41 @@ public final class ReceiveWindow {
         if (end - flow.passed > 0) flow.passed = end;
         if ((p[tcp + 13] & FIN) != 0) flow.finished = true;
         if (int32(p, tcp + 8) - flow.relayAck > 0) flow.relayAck = int32(p, tcp + 8);
+        refreshTime(flow, p, tcp);
         tun.write(p, size);
+    }
+
+    /** Android rejects timestamps older than the latest one it accepted, which may be from a retransmission. */
+    private static void refreshTime(Flow flow, byte[] p, int tcp) {
+        int at = option(p, tcp, 8, 10) + 2;
+        if (at < 2) return;
+        int time = int32(p, at);
+        if (!flow.timed || time - flow.time >= 0) { flow.timed = true; flow.time = time; return; }
+        for (int i = 0; i < 4; i++) {
+            // The checksum covers 16-bit words, and the option may start at an odd offset.
+            int word = at + i - (at + i - tcp & 1), before = int16(p, word);
+            p[at + i] = (byte) (flow.time >>> 24 - 8 * i);
+            put16(p, tcp + 16, adjust(int16(p, tcp + 16), before, int16(p, word)));
+        }
     }
 
     /** Uploads must not wait for held download data, so their ACK goes ahead of it. */
     private void acknowledge(Flow flow, byte[] p, int tcp) throws IOException {
-        int ack = tcp + 8, window = tcp + 14;
-        // Reuse the oldest held header: a newer timestamp would make Android reject the held data.
-        byte[] base = flow.held.isEmpty() ? p : flow.held.peek();
-        int start = tcpOffset(base, base.length);
-        int length = start + ((base[start + 12] >> 4 & 15) << 2);
-        byte[] a = java.util.Arrays.copyOf(base, length);
-        System.arraycopy(p, ack, a, start + 8, 4);
-        System.arraycopy(p, window, a, start + 14, 2);
-        tcp = start;
+        int length = tcp + ((p[tcp + 12] >> 4 & 15) << 2);
+        byte[] a = java.util.Arrays.copyOf(p, length);
         put16(a, 2, length);
         a[10] = a[11] = 0;
         put16(a, 10, ~fold(sum(a, 0, tcp)) & 0xffff);
         a[tcp + 13] = ACK;
-        int seq = flow.passed;
-        put16(a, tcp + 4, seq >>> 16); put16(a, tcp + 6, seq & 0xffff);
+        // The last segment may have overrun a tiny window and been lost, so stay inside the window.
+        int seq = flow.passed - flow.right > 0 ? flow.right : flow.passed;
+        put16(a, tcp + 4, seq >>> 16);
+        put16(a, tcp + 6, seq);
         a[tcp + 16] = a[tcp + 17] = 0;
         long total = sum(a, 12, 20) + 6 + (length - tcp) + sum(a, tcp, length);
         put16(a, tcp + 16, ~fold(total) & 0xffff);
         flow.relayAck = int32(a, tcp + 8);
+        refreshTime(flow, a, tcp);
         tun.write(a, length);
     }
 
@@ -215,13 +229,19 @@ public final class ReceiveWindow {
         return int32(p, tcp + 4) + size - tcp - ((p[tcp + 12] >> 4 & 15) << 2) + (p[tcp + 13] & FIN);
     }
 
-    private static int windowScale(byte[] p, int tcp, int size) {
+    private static int windowScale(byte[] p, int tcp) {
+        int at = option(p, tcp, 3, 3);
+        return at < 0 ? -1 : Math.min(14, p[at + 2] & 255);
+    }
+
+    /** Finds a TCP option of the given kind and length, or returns -1. */
+    private static int option(byte[] p, int tcp, int kind, int length) {
         int end = tcp + ((p[tcp + 12] >> 4 & 15) << 2);
         for (int i = tcp + 20; i < end; ) {
             if (p[i] == 0) break;
             if (p[i] == 1) { i++; continue; }
             if (i + 1 >= end || p[i + 1] < 2) break;
-            if (p[i] == 3 && i + 2 < end) return Math.min(14, p[i + 2] & 255);
+            if (p[i] == kind) return p[i + 1] == length && i + length <= end ? i : -1;
             i += p[i + 1];
         }
         return -1;

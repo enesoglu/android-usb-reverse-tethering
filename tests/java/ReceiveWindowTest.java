@@ -79,15 +79,21 @@ public final class ReceiveWindowTest {
             check(checksum(p, 20, size, checksum(p, 12, 20, 6 + size - 20)) == 0xffff, "downlink checksum");
             if ((p[33] & RST) != 0) { check(get32(p, 24) == phoneNext, "Android would ignore this reset"); resets++; }
             if ((p[33] & (SYN | RST)) != 0) return;
-            uploadAcked = Math.max(uploadAcked, get32(p, 28));
             int header = 20 + (p[32] >> 4 & 15) * 4, length = size - header, seq = get32(p, 24);
             int time = get32(p, 44);
-            if (length == 0) { if (seq - phoneNext <= 0) lastTime = Math.max(lastTime, time); return; }
+            if (length == 0) {
+                // Android ignores an ACK outside its window or with an older timestamp.
+                if (seq - phoneNext < 0 || seq - phoneRight > 0 || time < lastTime) return;
+                uploadAcked = Math.max(uploadAcked, get32(p, 28));
+                if (seq == phoneNext) lastTime = time;
+                return;
+            }
             if (loss > 0 && random.nextDouble() < loss) return;
             if (seq + length - phoneNext <= 0 || seq != phoneNext) { check(loss > 0, "order"); return; }
             check(time >= lastTime, "older timestamp would be rejected");
             check(seq + length - phoneRight <= 0 || unread == 0 || phoneRight - seq > 0 && length > phoneRight - seq, "beyond the real window");
             for (int i = 0; i < length; i++) check(p[header + i] == (byte) ((seq - relayStart + i) * 31 >> 3), "payload");
+            uploadAcked = Math.max(uploadAcked, get32(p, 28));
             lastTime = time; phoneNext += length; unread += length; delivered += length;
             if ((p[33] & FIN) != 0) { check(delivered == total, "FIN before the last byte"); finished = true; }
         }
@@ -130,6 +136,16 @@ public final class ReceiveWindowTest {
         paused.window.fromRelay(ack, ack.length);
         check(paused.uploadAcked == paused.phoneSeq, "upload ACK waited behind held data");
         for (int i = 0; !paused.finished; i++) { check(i < 200000, "paused app did not resume"); paused.step(true); }
+
+        // The same must hold after lost packets and retransmissions with newer timestamps.
+        for (int seed = 0; seed < 50; seed++) {
+            Connection c = connect(new Random(seed), 55000, 4 << 20, true, 0.02);
+            for (int i = 0; i < 200; i++) c.step(false);
+            c.phoneSeq += 3000;
+            byte[] p = packet(true, 40000, c.relayNext, c.phoneSeq, ACK, 1000, ++c.clock, null, 0, false);
+            c.window.fromRelay(p, p.length);
+            check(c.uploadAcked == c.phoneSeq, "upload ACK was rejected after packet loss, seed " + seed);
+        }
 
         // A reset must reach the app even while data is held.
         Connection reset = connect(new Random(2), 55000, 4 << 20, true, 0);
