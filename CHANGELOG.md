@@ -8,6 +8,7 @@
 - Block all phone traffic until the PC's own addresses are known. If the first address lookup of a session failed, the phone could briefly reach services on the PC. The lookup is retried about once a second.
 - Keep new connections and DNS lookups working when one phone app opens many connections or contacts unresponsive hosts. At the 256-flow limit, the relay now closes the flow that has been idle longest instead of refusing the new one.
 - Pair and reconnect even when other connections occupy the tunnel port without identifying themselves. Up to 16 connections now authenticate at the same time, and the first verified phone closes the rest.
+- Remove the ADB port mapping as soon as the phone is verified, so other phone apps cannot use it to reach the PC during a session. Failed removals are retried, and an interrupted connection attempt no longer leaves its mapping behind.
 
 ## 0.5.0-alpha.6
 
