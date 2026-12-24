@@ -84,55 +84,62 @@ public final class ReceiveWindow {
         int tcp = tcpOffset(p, size);
         Flow flow = tcp < 0 ? null : flows.get(key(p, 12, tcp, tcp + 2));
         if (flow == null) { tun.write(p, size); return; }
+        boolean write;
+        synchronized (flow) { write = accept(flow, p, size, tcp); }
+        // Writing outside the lock keeps uploads from waiting for the TUN. Only this thread holds
+        // data back, so nothing can overtake a packet that was accepted while no data was held.
+        if (write) tun.write(p, size);
+    }
+
+    /** Returns true if the packet should be written now, or false if it was held, replaced or already written. */
+    private boolean accept(Flow flow, byte[] p, int size, int tcp) throws IOException {
         int flags = p[tcp + 13];
-        synchronized (flow) {
-            if ((flags & SYN) != 0) {
-                flow.relayScales = flow.scale >= 0 && windowScale(p, tcp) >= 0;
-                flow.passed = int32(p, tcp + 4) + 1;
-                flow.relayAck = int32(p, tcp + 8);
-                tun.write(p, size);
-                return;
-            }
-            if ((flags & RST) != 0) {
-                // Android ignores a reset beyond its window, so move it before the dropped data.
-                if (!flow.held.isEmpty()) {
-                    int sum = adjust(int16(p, tcp + 16), int16(p, tcp + 4), flow.passed >>> 16);
-                    put16(p, tcp + 16, adjust(sum, int16(p, tcp + 6), flow.passed & 0xffff));
-                    put16(p, tcp + 4, flow.passed >>> 16);
-                    put16(p, tcp + 6, flow.passed);
-                }
-                drop(flow);
-                flow.finished = true;
-                tun.write(p, size);
-                return;
-            }
-            int seq = int32(p, tcp + 4);
-            int end = end(p, tcp, size);
-            if (!flow.open || end - flow.passed <= 0 && end != seq || seq - flow.passed <= 0 && fits(flow, seq, end)) {
-                // The next data in order, or a retransmission of data that was already passed on.
-                pass(flow, p, size, tcp, end);
-                release(flow);
-                return;
-            }
-            byte[] last = flow.held.peekLast();
-            int next = last == null ? flow.passed : end(last, tcpOffset(last, last.length), last.length);
-            if (end == seq) {
-                if (flow.held.isEmpty()) pass(flow, p, size, tcp, end); else acknowledge(flow, p, tcp, false);
-                return;
-            }
-            if (int32(p, tcp + 8) - flow.relayAck > 0) acknowledge(flow, p, tcp, false);
-            if (end - (flags & FIN) - flow.offered > 0) return; // Never hold more than was offered. A FIN may follow a full window.
-            if (seq - next <= 0 && end - next > 0) {
-                flow.held.add(java.util.Arrays.copyOf(p, size));
-            } else if (end - next > 0) {
-                tun.write(p, size); // A gap in the relay's data: leave recovery to TCP.
-                return;
-            } else if (seq - flow.passed <= 0) {
-                // The relay resends the oldest held data, so a window update from Android may be lost. Ask again.
-                acknowledge(flow, p, tcp, true);
-            }
-            release(flow);
+        if ((flags & SYN) != 0) {
+            flow.relayScales = flow.scale >= 0 && windowScale(p, tcp) >= 0;
+            flow.passed = int32(p, tcp + 4) + 1;
+            flow.relayAck = int32(p, tcp + 8);
+            return true;
         }
+        if ((flags & RST) != 0) {
+            // Android ignores a reset beyond its window, so move it before the dropped data.
+            if (!flow.held.isEmpty()) {
+                int sum = adjust(int16(p, tcp + 16), int16(p, tcp + 4), flow.passed >>> 16);
+                put16(p, tcp + 16, adjust(sum, int16(p, tcp + 6), flow.passed & 0xffff));
+                put16(p, tcp + 4, flow.passed >>> 16);
+                put16(p, tcp + 6, flow.passed);
+            }
+            drop(flow);
+            flow.finished = true;
+            return true;
+        }
+        int seq = int32(p, tcp + 4);
+        int end = end(p, tcp, size);
+        if (!flow.open || end - flow.passed <= 0 && end != seq || seq - flow.passed <= 0 && fits(flow, seq, end)) {
+            // The next data in order, or a retransmission of data that was already passed on.
+            if (flow.held.isEmpty()) { prepare(flow, p, tcp, end); return true; }
+            pass(flow, p, size, tcp, end);
+            release(flow);
+            return false;
+        }
+        byte[] last = flow.held.peekLast();
+        int next = last == null ? flow.passed : end(last, tcpOffset(last, last.length), last.length);
+        if (end == seq) {
+            if (flow.held.isEmpty()) { prepare(flow, p, tcp, end); return true; }
+            acknowledge(flow, p, tcp, false);
+            return false;
+        }
+        if (int32(p, tcp + 8) - flow.relayAck > 0) acknowledge(flow, p, tcp, false);
+        if (end - (flags & FIN) - flow.offered > 0) return false; // Never hold more than was offered. A FIN may follow a full window.
+        if (seq - next <= 0 && end - next > 0) {
+            flow.held.add(java.util.Arrays.copyOf(p, size));
+        } else if (end - next > 0) {
+            return true; // A gap in the relay's data: leave recovery to TCP.
+        } else if (seq - flow.passed <= 0) {
+            // The relay resends the oldest held data, so a window update from Android may be lost. Ask again.
+            acknowledge(flow, p, tcp, true);
+        }
+        release(flow);
+        return false;
     }
 
     private boolean fits(Flow flow, int seq, int end) {
@@ -152,6 +159,12 @@ public final class ReceiveWindow {
     }
 
     private void pass(Flow flow, byte[] p, int size, int tcp, int end) throws IOException {
+        prepare(flow, p, tcp, end);
+        tun.write(p, size);
+    }
+
+    /** Records a packet that is about to be written, and brings its ACK and timestamp up to date. */
+    private void prepare(Flow flow, byte[] p, int tcp, int end) {
         if (end - flow.passed > 0) flow.passed = end;
         if ((p[tcp + 13] & FIN) != 0) flow.finished = true;
         if (int32(p, tcp + 8) - flow.relayAck > 0) flow.relayAck = int32(p, tcp + 8);
@@ -162,7 +175,6 @@ public final class ReceiveWindow {
             put16(p, tcp + 10, flow.relayAck);
         }
         refreshTime(flow, p, tcp);
-        tun.write(p, size);
     }
 
     /** Android rejects timestamps older than the latest one it accepted, which may be from a retransmission. */
