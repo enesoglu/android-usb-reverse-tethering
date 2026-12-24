@@ -34,6 +34,17 @@ Speeds above one gigabit may therefore be possible with further work on the app.
 
 In local before-and-after tests, moving decryption to its own thread raised parallel downloads from about 600 Mbps to 900–990 Mbps. Median response time during those downloads fell from about 37 ms to 24 ms. These were short development-build transfers on one setup using a SuperSpeed USB link. They did not check payload hashes.
 
+### Optional IPv6 (development build after 0.5.0-alpha.6)
+
+On one Windows-to-Android USB setup, requests from the phone's shell gave these results:
+
+- With IPv6 allowed, IPv6-only websites and HTTPS over IPv6 worked. Android's resolver, `Socket` and `HttpURLConnection` chose IPv4 for sites that support both; curl chose IPv6.
+- With IPv6 off, the phone had no IPv6 address in the tunnel, IPv6 requests failed at once, and all tested sites used IPv4.
+- The PC's public IPv6 addresses stayed blocked even with LAN access on, as did NAT64 and 6to4 forms of its loopback address. A test server on the PC was reachable at those public addresses from the PC itself. With LAN access off, another address in the PC's site was refused.
+- A companion without IPv6 support connected normally while the PC allowed IPv6, and passed the IPv4 TCP, UDP and HTTPS checks.
+
+Large UDP datagrams over IPv6 are covered only by automated tests with a simulated phone.
+
 ### PR #10 and #11 development build (before 0.5.0-alpha.3)
 
 On one Windows-to-Android USB setup, fresh sessions before and after the benchmark passed local TCP, 100 UDP datagrams and public HTTPS. A trusted phone reconnected after restarting the manager. Changing the ADB path in a connected session took effect for discovery, and disconnect removed the original reverse mapping.
@@ -43,7 +54,7 @@ Three local 128 MiB synthetic downloads matched the Android receiver's SHA-256. 
 ## Remaining limits
 
 - Windows x64 desktop and Linux or macOS terminal on x86-64 or ARM64. One active Android phone.
-- TCP/UDP over IPv4 and optional IPv6. IPv6 is off by default and covered by automated tests with a simulated phone; no physical phone test has been recorded. ICMP forwarding is not implemented.
+- TCP/UDP over IPv4 and optional IPv6. IPv6 is off by default and was tested on [one physical phone](#optional-ipv6-development-build-after-050-alpha6). ICMP forwarding is not implemented.
 - One Android VPN per profile; some applications require a physical Wi-Fi/cellular transport.
 - Screen-off, reboot, long-duration operation and OEM restrictions require broader coverage.
 - Download consistency and latency under saturation remain development work.

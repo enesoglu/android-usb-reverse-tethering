@@ -116,7 +116,7 @@ If you are looking for a **gnirehtet GUI** or a **Tetrd alternative**, this is a
 - Windows x64; tested on Windows 11. Windows 10 is not part of the verified device matrix. Linux and macOS have a [terminal app](docs/INSTALLATION-CLI.md) for x86-64 and ARM64. The phone companion requires Android.
 - Android 10 or newer, a data-capable cable, and USB-debugging authorization. Some Windows devices need an official OEM ADB driver.
 - One active phone. On Windows backends without USB device-path reporting, connect only one Android USB device to avoid ambiguous selection.
-- TCP and UDP over IPv4, and optionally over IPv6. IPv6 is off by default and needs a public IPv6 connection on the computer. It has not been tested on a physical phone yet. ICMP/ping is not implemented.
+- TCP and UDP over IPv4, and optionally over IPv6. IPv6 is off by default and needs a public IPv6 connection on the computer. ICMP/ping is not implemented.
 - Android allows one active VPN per profile; this connection replaces another phone VPN.
 - Some apps require a Wi-Fi/cellular transport even when a VPN provides working internet.
 - Windows downloads are currently **not Authenticode-signed**. Verify the repository and release checksums; never disable antivirus or organization policies to run them.
