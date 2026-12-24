@@ -30,6 +30,22 @@ type command struct {
 	Settings manager.Settings `json:"settings"`
 }
 
+// A closing daemon can need several seconds to clean up the phone. The desktop
+// app waits 12 seconds for the first snapshot, so give up well before that.
+const lockWait = 8 * time.Second
+
+// lockData waits briefly for a previous daemon, for example after the app crashed.
+func lockData(dir string) (*os.File, error) {
+	deadline := time.Now().Add(lockWait)
+	for {
+		lock, err := private.Lock(dir)
+		if !errors.Is(err, private.ErrInUse) || time.Now().After(deadline) {
+			return lock, err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 func main() {
 	assets := flag.String("assets", "", "directory containing the verified companion APK")
 	data := flag.String("data", filepath.Join(os.Getenv("LOCALAPPDATA"), "UsbReverseTether"), "per-user protected data directory")
@@ -62,6 +78,17 @@ func main() {
 		fail("Unsupported companion package")
 		return
 	}
+	// Saved pairings are read once, so a second daemon could restore a forgotten phone.
+	lock, err := lockData(*data)
+	if errors.Is(err, private.ErrInUse) {
+		fail(err.Error())
+		return
+	}
+	if err != nil {
+		fail("Could not lock the private data directory. No pairing was reset.")
+		return
+	}
+	defer lock.Close()
 	host, err := identity.LoadOrCreate(*data)
 	if err != nil {
 		fail("Private identity could not be unlocked. No trust was reset.")

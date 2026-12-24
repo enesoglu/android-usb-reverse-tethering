@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Group terminal help options by the commands that use them, including the development state directory.
+- On Windows, prevent two sign-in sessions of the same user, for example over Remote Desktop, from running USB Relay on the same saved pairings. A second copy could keep trusting a forgotten phone and restore its pairing.
 
 ## 0.5.0-alpha.6
 
