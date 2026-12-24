@@ -15,9 +15,11 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -95,6 +97,23 @@ type session struct {
 }
 
 const phoneStartupTimeout = 30 * time.Second
+
+// maxPendingPeers bounds the connections that authenticate at the same time.
+const maxPendingPeers = 16
+
+// pendingPeer is an accepted connection that records whether it has sent data.
+type pendingPeer struct {
+	net.Conn
+	spoke atomic.Bool
+}
+
+func (p *pendingPeer) Read(data []byte) (int, error) {
+	n, err := p.Conn.Read(data)
+	if n > 0 && !p.spoke.Load() {
+		p.spoke.Store(true)
+	}
+	return n, err
+}
 
 var errPhoneStartupTimeout = errors.New(msgPhoneStartupTimeout)
 
@@ -372,53 +391,88 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 	// later (VPN, WSL, Docker) stay unreachable from the phone.
 	hosts := relay.NewHostAddressCache(ctx, time.Second)
 	policy := relay.Policy{AllowLAN: settings.AllowLAN, IsHostAddress: hosts.Contains, DiagnosticPorts: m.diagnosticPorts}
+	// Any phone app can reach the listener, so peers authenticate concurrently
+	// and a stalled one cannot hold up the phone. m.mu guards pending, winner
+	// and result while peers run.
+	var (
+		peers   sync.WaitGroup
+		pending []*pendingPeer // Unauthenticated peers, oldest first.
+		winner  *pendingPeer
+		result  error
+	)
 	for {
-		conn, err := listener.Accept()
-		if err != nil {
-			if startup.Err() == context.DeadlineExceeded {
-				return errPhoneStartupTimeout
+		var conn net.Conn
+		conn, err = listener.Accept()
+		m.mu.Lock()
+		if err != nil || startup.Err() != nil {
+			if conn != nil {
+				conn.Close()
 			}
-			return err
+			for _, peer := range pending {
+				if peer != winner {
+					peer.Close()
+				}
+			}
+			pending = nil
+			m.mu.Unlock()
+			break
 		}
-		stopPeerTimeout := context.AfterFunc(startup, func() { conn.Close() })
-		attemptCompleted := false
-		err = securetunnel.Serve(ctx, conn, m.host, expected, nonce, &s.metrics, policy, func(pin string) error {
+		if len(pending) == maxPendingPeers {
+			// The phone speaks first, so drop the oldest silent peer if there is one.
+			oldest := max(0, slices.IndexFunc(pending, func(peer *pendingPeer) bool { return !peer.spoke.Load() }))
+			pending[oldest].Close()
+			pending = slices.Delete(pending, oldest, oldest+1)
+		}
+		peer := &pendingPeer{Conn: conn}
+		pending = append(pending, peer)
+		m.mu.Unlock()
+		peers.Go(func() {
+			err := securetunnel.Serve(ctx, peer, m.host, expected, nonce, &s.metrics, policy, func(pin string) error {
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				// A winner ends startup under this lock, so no second peer gets past here.
+				if startup.Err() != nil || m.active != s || !slices.Contains(pending, peer) {
+					return context.Canceled
+				}
+				winner = peer
+				cancelStartup() // Stop accepting; the loop closes the other peers.
+				if expected == "" && remember {
+					copyConfig := m.config
+					copyConfig.Trusted = append(append([]Trusted{}, m.config.Trusted...), Trusted{Serial: s.device.Serial, Model: s.device.Model, Pin: pin, PairedAt: time.Now().UTC()})
+					if err := m.save(copyConfig); err != nil {
+						return errors.New(msgCouldNotSavePairingSecurely)
+					}
+					m.config = copyConfig
+				}
+				s.connected = true
+				s.started = time.Now()
+				m.attempts[s.device.Serial] = 0
+				m.state = "connected"
+				m.message = msgPhoneUsingPCInternet
+				return nil
+			})
 			m.mu.Lock()
 			defer m.mu.Unlock()
-			if !stopPeerTimeout() || startup.Err() != nil || m.active != s {
-				return context.Canceled
+			pending = slices.DeleteFunc(pending, func(other *pendingPeer) bool { return other == peer })
+			if peer == winner {
+				result = err
+			} else if errors.Is(err, securetunnel.ErrIdentityChanged) && startup.Err() == nil {
+				result = err
+				cancelStartup()
 			}
-			attemptCompleted = true
-			cancelStartup() // Close the listener without closing the authenticated peer.
-			if expected == "" && remember {
-				copyConfig := m.config
-				copyConfig.Trusted = append(append([]Trusted{}, m.config.Trusted...), Trusted{Serial: s.device.Serial, Model: s.device.Model, Pin: pin, PairedAt: time.Now().UTC()})
-				if err := m.save(copyConfig); err != nil {
-					return errors.New(msgCouldNotSavePairingSecurely)
-				}
-				m.config = copyConfig
-			}
-			s.connected = true
-			s.started = time.Now()
-			m.attempts[s.device.Serial] = 0
-			m.state = "connected"
-			m.message = msgPhoneUsingPCInternet
-			return nil
 		})
-		stopPeerTimeout()
-		if attemptCompleted {
-			return err
-		}
-		if startup.Err() == context.DeadlineExceeded {
-			return errPhoneStartupTimeout
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if errors.Is(err, securetunnel.ErrIdentityChanged) {
-			return err
-		}
 	}
+	peers.Wait()
+	if winner != nil || result != nil {
+		return result
+	}
+	if startup.Err() == context.DeadlineExceeded {
+		return errPhoneStartupTimeout
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
 }
 func (m *Manager) Disconnect() {
 	m.mu.Lock()

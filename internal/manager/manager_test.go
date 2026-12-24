@@ -31,6 +31,8 @@ type fakeADB struct {
 	usbChanged     chan struct{}
 	applyUSB       <-chan struct{}
 	lastCleaned    int
+	beforePhone    func(adb.Provision) // Runs before the phone dials.
+	prepared       func(adb.Provision)
 }
 
 func (f *fakeADB) List(context.Context) ([]adb.Device, error) {
@@ -71,25 +73,23 @@ func (f *fakeADB) TetherInternet(context.Context, string) (bool, bool) { return 
 func (f *fakeADB) Prepare(ctx context.Context, d adb.Device, p adb.Provision, automatic bool) (func(), error) {
 	f.mu.Lock()
 	f.calls++
-	phone, skipPhone, prepareErr := f.phone, f.skipPhone, f.prepareErr
+	phone, skipPhone, prepareErr, beforePhone := f.phone, f.skipPhone, f.prepareErr, f.beforePhone
 	f.mu.Unlock()
 	if prepareErr != nil {
 		return nil, prepareErr
 	}
 	cleanup := func() { f.mu.Lock(); f.cleaned++; f.mu.Unlock() }
+	if f.prepared != nil {
+		f.prepared(p)
+	}
 	if skipPhone {
 		return cleanup, nil
 	}
 	go func() {
-		config := &tls.Config{MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, Certificates: []tls.Certificate{phone.Certificate}, NextProtos: []string{"usb-relay/2"}, InsecureSkipVerify: true}
-		config.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error {
-			cert, err := x509.ParseCertificate(raw[0])
-			if err != nil || identity.Fingerprint(cert) != p.Pin {
-				return errors.New("wrong host pin")
-			}
-			return nil
+		if beforePhone != nil {
+			beforePhone(p)
 		}
-		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", "127.0.0.1:"+strconv.Itoa(p.Port), config)
+		conn, err := dialPhone(p, phone)
 		if err != nil {
 			return
 		}
@@ -110,6 +110,22 @@ func (f *fakeADB) Prepare(ctx context.Context, d adb.Device, p adb.Provision, au
 		<-ctx.Done()
 	}()
 	return cleanup, nil
+}
+
+// phoneTLS is the TLS configuration of a phone provisioned with p.
+func phoneTLS(p adb.Provision, phone identity.Identity) *tls.Config {
+	config := &tls.Config{MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, Certificates: []tls.Certificate{phone.Certificate}, NextProtos: []string{"usb-relay/2"}, InsecureSkipVerify: true}
+	config.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error {
+		cert, err := x509.ParseCertificate(raw[0])
+		if err != nil || identity.Fingerprint(cert) != p.Pin {
+			return errors.New("wrong host pin")
+		}
+		return nil
+	}
+	return config
+}
+func dialPhone(p adb.Provision, phone identity.Identity) (*tls.Conn, error) {
+	return tls.DialWithDialer(&net.Dialer{Timeout: 4 * time.Second}, "tcp", "127.0.0.1:"+strconv.Itoa(p.Port), phoneTLS(p, phone))
 }
 func (f *fakeADB) set(devices ...adb.Device) { f.mu.Lock(); f.devices = devices; f.mu.Unlock() }
 func (f *fakeADB) count() int                { f.mu.Lock(); defer f.mu.Unlock(); return f.calls }

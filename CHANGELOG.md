@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Group terminal help options by the commands that use them, including the development state directory.
+- Pair and reconnect even when other connections occupy the tunnel port without identifying themselves. Up to 16 connections now authenticate at the same time, and the first verified phone closes the rest.
 
 ## 0.5.0-alpha.6
 
