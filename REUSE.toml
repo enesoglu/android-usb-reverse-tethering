@@ -5,3 +5,15 @@ path = ["cmd/**", "internal/**", "android/**", "desktop/**", "lab/**", "tests/**
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 USB Relay contributors"
 SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = ["site/**", "film/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 USB Relay contributors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = ["site/fonts/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2021 The Onest Project Authors"
+SPDX-License-Identifier = "OFL-1.1"
