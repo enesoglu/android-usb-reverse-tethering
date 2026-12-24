@@ -49,7 +49,8 @@ type Metrics struct {
 	InBytes          atomic.Uint64
 	OutBytes         atomic.Uint64
 	QueueRejections  atomic.Uint64
-	FlowRejections   atomic.Uint64
+	FlowRejections   atomic.Uint64 // refused by the destination policy
+	FlowEvictions    atomic.Uint64 // closed to make room for a new flow
 	DialFailures     atomic.Uint64
 	ActiveFlows      atomic.Int64
 }
@@ -277,25 +278,11 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 		return errors.New(err.String())
 	}
 	ipstack.SetRouteTable([]tcpip.Route{{Destination: header.IPv4EmptySubnet, NIC: 1}})
-	slots := make(chan struct{}, 256)
-	acquire := func() bool {
-		select {
-		case slots <- struct{}{}:
-			metrics.ActiveFlows.Add(1)
-			return true
-		default:
-			metrics.FlowRejections.Add(1)
-			return false
-		}
-	}
-	release := func() { <-slots; metrics.ActiveFlows.Add(-1) }
-	dialer := net.Dialer{Timeout: 8 * time.Second}
-	tcpForwarder := tcp.NewForwarder(ipstack, 1024*1024, 128, func(request *tcp.ForwarderRequest) {
-		if !acquire() {
-			request.Complete(true)
-			return
-		}
-		defer release()
+	pool := newFlowPool(maxFlows, metrics)
+	dialer := flowDialer
+	// The forwarder silently drops SYNs beyond its own pending limit. Keep that
+	// above maxFlows so hanging dials reach the pool, which can evict them.
+	tcpForwarder := tcp.NewForwarder(ipstack, 1024*1024, 2*maxFlows, func(request *tcp.ForwarderRequest) {
 		id := request.ID()
 		address, parseErr := netip.ParseAddr(id.LocalAddress.String())
 		if parseErr != nil || !policy.allow(address, id.LocalPort) {
@@ -303,6 +290,8 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 			request.Complete(true)
 			return
 		}
+		ctx, slot := pool.acquire(ctx)
+		defer pool.release(slot)
 		upstream, err := dialer.DialContext(ctx, "tcp4", destination(id))
 		if err != nil {
 			metrics.DialFailures.Add(1)
@@ -323,7 +312,7 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 		request.Complete(false)
 		downstream := gonet.NewTCPConn(&queue, ep)
 		defer downstream.Close()
-		bridge(ctx, downstream, upstream, false, tcpIdleLimit)
+		bridge(ctx, downstream, upstream, false, tcpIdleLimit, slot)
 	})
 	ipstack.SetTransportProtocolHandler(tcp.ProtocolNumber, tcpForwarder.HandlePacket)
 	udpForwarder := udp.NewForwarder(ipstack, func(request *udp.ForwarderRequest) bool {
@@ -333,19 +322,17 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 			metrics.FlowRejections.Add(1)
 			return false
 		}
-		if !acquire() {
-			return false
-		}
+		ctx, slot := pool.acquire(ctx)
 		var queue waiter.Queue
 		ep, stackErr := request.CreateEndpoint(&queue)
 		if stackErr != nil {
-			release()
+			pool.release(slot)
 			return true
 		}
 		downstream := gonet.NewUDPConn(&queue, ep)
 		idleLimit := udpIdleLimit(id.LocalPort)
 		go func() {
-			defer release()
+			defer pool.release(slot)
 			defer downstream.Close()
 			upstream, err := dialer.DialContext(ctx, "udp4", destination(request.ID()))
 			if err != nil {
@@ -360,7 +347,7 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 					return
 				}
 			}
-			bridge(ctx, downstream, upstream, true, idleLimit)
+			bridge(ctx, downstream, upstream, true, idleLimit, slot)
 		}()
 		return true
 	})
@@ -427,12 +414,15 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 
 // Idle limits release flow slots, which TCP and UDP share. Android sends each
 // plain-DNS lookup from a new source port, so DNS flows must expire quickly or a
-// few lookups per second would exhaust the slots and refuse new TCP connections.
+// few lookups per second would fill the slots and evict idle TCP connections.
 const (
 	tcpIdleLimit        = 10 * time.Minute
 	udpDefaultIdleLimit = 90 * time.Second
 	dnsIdleLimit        = 10 * time.Second
 )
+
+// flowDialer is a variable so tests can simulate unresponsive hosts.
+var flowDialer = net.Dialer{Timeout: 8 * time.Second}
 
 func udpIdleLimit(port uint16) time.Duration {
 	if port == 53 {
@@ -444,14 +434,12 @@ func udpIdleLimit(port uint16) time.Duration {
 // bridge copies between left and right until either side fails or no data has
 // moved for idleLimit. The idle check runs at about a third of the limit, at
 // most every 10 seconds.
-func bridge(parent context.Context, left, right net.Conn, datagram bool, idleLimit time.Duration) {
+func bridge(parent context.Context, left, right net.Conn, datagram bool, idleLimit time.Duration, slot *flowSlot) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { left.Close(); right.Close() })
 	defer stop()
-	origin := time.Now()
-	var last atomic.Int64
-	last.Store(0)
+	slot.touch()
 	done := make(chan error, 2)
 	copyTo := func(dst, src net.Conn) {
 		size := 32 * 1024
@@ -462,7 +450,7 @@ func bridge(parent context.Context, left, right net.Conn, datagram bool, idleLim
 		for {
 			n, err := src.Read(data)
 			if n > 0 || (n == 0 && err == nil && datagram) {
-				last.Store(time.Since(origin).Nanoseconds())
+				slot.touch()
 				written, writeErr := dst.Write(data[:n])
 				if writeErr != nil {
 					done <- writeErr
@@ -496,7 +484,7 @@ func bridge(parent context.Context, left, right net.Conn, datagram bool, idleLim
 				cancel()
 			}
 		case <-timer.C:
-			if time.Since(origin)-time.Duration(last.Load()) > idleLimit {
+			if slot.idle() > idleLimit {
 				cancel()
 			}
 		case <-ctx.Done():

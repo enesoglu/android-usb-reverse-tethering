@@ -6,6 +6,7 @@
 - Forget a disconnected phone that was left in phone sharing mode. It no longer resumes sharing or connects automatically when it returns.
 - On Windows, prevent two sign-in sessions of the same user, for example over Remote Desktop, from running USB Relay on the same saved pairings. A second copy could keep trusting a forgotten phone and restore its pairing.
 - Block all phone traffic until the PC's own addresses are known. If the first address lookup of a session failed, the phone could briefly reach services on the PC. The lookup is retried about once a second.
+- Keep new connections and DNS lookups working when one phone app opens many connections or contacts unresponsive hosts. At the 256-flow limit, the relay now closes the flow that has been idle longest instead of refusing the new one.
 
 ## 0.5.0-alpha.6
 
