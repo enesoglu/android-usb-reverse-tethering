@@ -109,6 +109,8 @@ Yalnızca bu, bağladığınız telefon ise devam edin. Telefonun kriptografik k
   <data name="NetworkAccess" xml:space="preserve"><value>Ağ erişimi</value></data>
   <data name="AllowLan" xml:space="preserve"><value>Yerel ağımdaki diğer cihazlara erişime izin ver</value></data>
   <data name="AllowLanHelp" xml:space="preserve"><value>LAN erişimine izin vermek, Tailscale dahil operatör NAT adreslerine (100.64.0.0/10) de izin verir. Bilgisayarın kendisine erişim engellenmeye devam eder.</value></data>
+  <data name="AllowIPv6" xml:space="preserve"><value>IPv6'ya izin ver</value></data>
+  <data name="AllowIPv6Help" xml:space="preserve"><value>Çoğu kişinin buna ihtiyacı yoktur. Yalnızca IPv6 ile çalışan site ve hizmetlere erişmek için açın. Bilgisayarın IPv6 internet bağlantısı olmalıdır.</value></data>
   <data name="DnsLabel" xml:space="preserve"><value>DNS sunucusu (IPv4)</value></data>
   <data name="PlatformToolsHeading" xml:space="preserve"><value>Android platform araçları</value></data>
   <data name="PlatformToolsHelp" xml:space="preserve"><value>USB Relay, ADB'yi otomatik olarak bulabilir. Yeni bağlantılarda belirli bir ADB kullanmak için yolunu kaydedin; yeniden başlatmanız gerekmez.</value></data>

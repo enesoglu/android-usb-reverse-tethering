@@ -39,6 +39,7 @@ type Settings struct {
 	MinimizeToTray   bool   `json:"minimizeToTray"`
 	CloseToTray      bool   `json:"closeToTray"`
 	AllowLAN         bool   `json:"allowLAN"`
+	AllowIPv6        bool   `json:"allowIPv6"`
 	DNS              string `json:"dns"`
 }
 type Trusted struct {
@@ -374,9 +375,9 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 	if _, err = rand.Read(nonce); err != nil {
 		return errors.New(msgCouldNotGenerateSecureSession)
 	}
-	// The phone gets IPv6 only when the PC has it, and the relay forwards it only
-	// when the phone was offered it. IPv4-only PCs keep an IPv4-only tunnel.
-	ipv6 := m.hasIPv6()
+	// The phone gets IPv6 only when the user allows it and the PC has it, and the
+	// relay forwards it only when the phone was offered it.
+	ipv6 := settings.AllowIPv6 && m.hasIPv6()
 	provision := adb.Provision{IPv6: ipv6, MTU: relay.MTU, Port: listener.Addr().(*net.TCPAddr).Port, Pin: m.host.Pin, Nonce: hex.EncodeToString(nonce), DNS: settings.DNS, Background: automatic, AttachID: m.bootID + ":" + s.device.Transport}
 	lease, err := m.backend.Prepare(ctx, s.device, provision, automatic)
 	if err != nil {

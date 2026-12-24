@@ -43,7 +43,7 @@ Three local 128 MiB synthetic downloads matched the Android receiver's SHA-256. 
 ## Remaining limits
 
 - Windows x64 desktop and Linux or macOS terminal on x86-64 or ARM64. One active Android phone.
-- TCP/UDP over IPv4 and IPv6. IPv6 is covered by automated tests with a simulated phone; no physical phone test has been recorded. ICMP forwarding is not implemented.
+- TCP/UDP over IPv4 and optional IPv6. IPv6 is off by default and covered by automated tests with a simulated phone; no physical phone test has been recorded. ICMP forwarding is not implemented.
 - One Android VPN per profile; some applications require a physical Wi-Fi/cellular transport.
 - Screen-off, reboot, long-duration operation and OEM restrictions require broader coverage.
 - Download consistency and latency under saturation remain development work.

@@ -185,17 +185,23 @@ func fixture(t *testing.T, known bool) (*Manager, *fakeADB, context.Context) {
 	t.Cleanup(func() { cancel(); m.shutdown.Wait() })
 	return m, backend, ctx
 }
-func TestPhoneIsOfferedIPv6OnlyWhenThePCHasIt(t *testing.T) {
-	for _, available := range []bool{false, true} {
+func TestPhoneIsOfferedIPv6OnlyWhenAllowedAndAvailable(t *testing.T) {
+	if DefaultConfig().Settings.AllowIPv6 {
+		t.Error("IPv6 is allowed by default")
+	}
+	for _, test := range []struct{ allowed, available, want bool }{
+		{false, false, false}, {false, true, false}, {true, false, false}, {true, true, true},
+	} {
 		m, f, ctx := fixture(t, true)
-		m.hasIPv6 = func() bool { return available }
+		m.config.Settings.AllowIPv6 = test.allowed
+		m.hasIPv6 = func() bool { return test.available }
 		_, provision, _ := startSession(t, m, f, ctx, f.phone.Pin)
-		if provision.IPv6 != available {
-			t.Errorf("PC IPv6 %v: phone was offered %v", available, provision.IPv6)
+		if provision.IPv6 != test.want {
+			t.Errorf("%+v: phone was offered %v", test, provision.IPv6)
 		}
 		encoded, err := json.Marshal(provision)
-		if err != nil || strings.Contains(string(encoded), `"ipv6"`) != available {
-			t.Errorf("PC IPv6 %v: unexpected configuration fields (%v)", available, err)
+		if err != nil || strings.Contains(string(encoded), `"ipv6"`) != test.want {
+			t.Errorf("%+v: unexpected configuration fields (%v)", test, err)
 		}
 	}
 }

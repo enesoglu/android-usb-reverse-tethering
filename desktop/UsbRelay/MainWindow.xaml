@@ -189,6 +189,8 @@
                             <TextBlock Text="{local:String Key=NetworkAccess}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
                             <CheckBox x:Name="LANCheck" Content="{local:String Key=AllowLan}" Click="EditSettings" TabIndex="35"/>
                             <TextBlock Text="{local:String Key=AllowLanHelp}" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="22,0,0,16"/>
+                            <CheckBox x:Name="IPv6Check" Content="{local:String Key=AllowIPv6}" Click="EditSettings" TabIndex="35"/>
+                            <TextBlock Text="{local:String Key=AllowIPv6Help}" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="22,0,0,16"/>
                             <TextBlock x:Name="DnsLabel" Text="{local:String Key=DnsLabel}" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,0,0,7"/>
                             <TextBox x:Name="DnsText" Width="260" HorizontalAlignment="Left" TextChanged="DnsEdited" AutomationProperties.LabeledBy="{Binding ElementName=DnsLabel}" TabIndex="36"/>
                         </StackPanel>
