@@ -148,6 +148,8 @@ public final class UsbVpnService extends VpnService {
             session.input = new ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.dup(tun.getFileDescriptor()));
             session.output = new ParcelFileDescriptor.AutoCloseOutputStream(ParcelFileDescriptor.dup(tun.getFileDescriptor()));
             if (session.closed) return;
+            ReceiveWindow window = new ReceiveWindow((data, length) -> writeTun(session, data, length));
+            session.window = window;
             Thread upload = new Thread(() -> upload(session, networkOutput), "usb-vpn-upload");
             session.upload = upload;
             upload.start();
@@ -171,14 +173,7 @@ public final class UsbVpnService extends VpnService {
                 ring.readFully(packet, 0, size);
                 int version = packet[0] >>> 4 & 15;
                 if (version != 4 && !(version == 6 && session.config.ipv6)) throw new IOException("invalid relay IP version");
-                try {
-                    session.output.write(packet, 0, size);
-                    session.down.incrementAndGet();
-                } catch (IOException error) {
-                    if (error.getCause() instanceof ErrnoException && ((ErrnoException) error.getCause()).errno == OsConstants.EAGAIN) {
-                        session.drops.incrementAndGet();
-                    } else { throw error; }
-                }
+                window.fromRelay(packet, size);
             }
         } catch (Exception error) {
             reportFailure(session, error);
@@ -187,6 +182,17 @@ public final class UsbVpnService extends VpnService {
             handler.post(() -> {
                 if (current == session) { current = null; handler.removeCallbacks(refresh); stopForeground(STOP_FOREGROUND_REMOVE); stopSelfResult(startId); }
             });
+        }
+    }
+
+    private static void writeTun(Session session, byte[] packet, int size) throws IOException {
+        try {
+            session.output.write(packet, 0, size);
+            session.down.incrementAndGet();
+        } catch (IOException error) {
+            if (error.getCause() instanceof ErrnoException && ((ErrnoException) error.getCause()).errno == OsConstants.EAGAIN) {
+                session.drops.incrementAndGet();
+            } else { throw error; }
         }
     }
 
@@ -231,7 +237,7 @@ public final class UsbVpnService extends VpnService {
                     for (int batch=0; batch<32; batch++) {
                         int size=session.input.read(packet);
                         if(size<0)return;
-                        if(size>0){output.writeShort(size);output.write(packet,0,size);session.up.incrementAndGet();}
+                        if(size>0){session.window.fromPhone(packet,size);output.writeShort(size);output.write(packet,0,size);session.up.incrementAndGet();}
                         if(Os.poll(polls,0)<=0 || (poll.revents & OsConstants.POLLIN)==0)break;
                     }
                     output.flush();
@@ -281,6 +287,7 @@ public final class UsbVpnService extends VpnService {
         volatile FileOutputStream output;
         volatile Thread upload;
         volatile ByteRing ring;
+        volatile ReceiveWindow window;
         final AtomicLong up = new AtomicLong();
         final AtomicLong down = new AtomicLong();
         final AtomicLong drops = new AtomicLong();
