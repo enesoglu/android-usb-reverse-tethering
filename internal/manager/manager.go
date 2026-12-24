@@ -26,7 +26,7 @@ import (
 // Backend is the tested seam between device policy and ADB side effects.
 type Backend interface {
 	List(context.Context) ([]adb.Device, error)
-	Prepare(context.Context, adb.Device, adb.Provision, bool) (func(), error)
+	Prepare(context.Context, adb.Device, adb.Provision, bool) (*adb.Lease, error)
 	USBState(context.Context, string) (string, error)
 	SetUSBFunction(context.Context, string, string) error
 	TetherInternet(context.Context, string) (online, otherRoute bool)
@@ -366,22 +366,22 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 	if err != nil {
 		return errors.New(msgCouldNotOpenLocalEndpoint)
 	}
+	// Keep the port bound for as long as the phone's mapping may lead to it, so
+	// that no other PC program can take it over. This runs after lease.Close.
 	defer listener.Close()
-	stop := context.AfterFunc(ctx, func() { listener.Close() })
-	defer stop()
 	nonce := make([]byte, 32)
 	if _, err = rand.Read(nonce); err != nil {
 		return errors.New(msgCouldNotGenerateSecureSession)
 	}
 	provision := adb.Provision{MTU: relay.MTU, Port: listener.Addr().(*net.TCPAddr).Port, Pin: m.host.Pin, Nonce: hex.EncodeToString(nonce), DNS: settings.DNS, Background: automatic, AttachID: m.bootID + ":" + s.device.Transport}
-	cleanup, err := m.backend.Prepare(ctx, s.device, provision, automatic)
+	lease, err := m.backend.Prepare(ctx, s.device, provision, automatic)
 	if err != nil {
 		return err
 	}
-	defer cleanup()
+	defer lease.Close()
 	startup, cancelStartup := context.WithTimeout(ctx, startupTimeout)
 	defer cancelStartup()
-	stopWaiting := context.AfterFunc(startup, func() { listener.Close() })
+	stopWaiting := context.AfterFunc(startup, func() { listener.(*net.TCPListener).SetDeadline(time.Now()) })
 	defer stopWaiting()
 	m.mu.Lock()
 	if m.active == s && ctx.Err() == nil {
@@ -416,7 +416,12 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 				}
 			}
 			pending = nil
+			authenticated := winner != nil
 			m.mu.Unlock()
+			// The tunnel is already running and does not need the mapping any more.
+			if authenticated && lease.ReleaseMapping() {
+				listener.Close()
+			}
 			break
 		}
 		if len(pending) == maxPendingPeers {

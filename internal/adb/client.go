@@ -17,8 +17,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -207,9 +209,18 @@ func checkUSB(ctx context.Context, exe string, device Device) error {
 	return nil
 }
 
-// Prepare returns a lease that stops the companion and removes its reverse mapping.
+// Lease is a provisioned companion and its reverse mapping.
+type Lease struct {
+	// ReleaseMapping removes the reverse mapping and reports whether it is gone.
+	// Established connections keep working. Later calls retry a failed removal.
+	ReleaseMapping func() bool
+	// Close stops the companion and removes the mapping if it still exists.
+	Close func()
+}
+
+// Prepare claims a reverse mapping and provisions the companion.
 // Provisioning and cleanup use the same executable even if Preferences change.
-func (c *Client) Prepare(ctx context.Context, device Device, config Provision, automatic bool) (func(), error) {
+func (c *Client) Prepare(ctx context.Context, device Device, config Provision, automatic bool) (*Lease, error) {
 	timeout, cancel := context.WithTimeout(ctx, 70*time.Second)
 	defer cancel()
 	exe := c.adbPath()
@@ -254,12 +265,23 @@ func (c *Client) Prepare(ctx context.Context, device Device, config Provision, a
 	}
 	mapping := "tcp:" + strconv.Itoa(config.Port)
 	if _, err := run("", "reverse", "--no-rebind", mapping, mapping); err != nil {
+		if timeout.Err() != nil {
+			// ADB may have applied the claim before it was interrupted. A refusal
+			// means the port belongs to another tool, so it is left alone.
+			removeMapping(exe, base, mapping, false)
+		}
 		return nil, errors.New("could not claim the ADB reverse mapping; check USB debugging or try again")
 	}
-	cleanup := func() {
-		cleanupCtx, done := context.WithTimeout(context.Background(), 5*time.Second)
-		defer done()
-		runADB(cleanupCtx, exe, "", append(base, "reverse", "--remove", mapping)...)
+	var mu sync.Mutex
+	claimed, released := true, false
+	release := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if !released {
+			released = removeMapping(exe, base, mapping, claimed)
+			claimed = false // A failed removal may still have been applied.
+		}
+		return released
 	}
 	raw, _ := json.Marshal(config)
 	encoded := base64.StdEncoding.EncodeToString(raw)
@@ -274,14 +296,59 @@ func (c *Client) Prepare(ctx context.Context, device Device, config Provision, a
 	} else {
 		output, err = run(provisionScript(c.provisionComponent(), encoded), "shell", "sh")
 		if err != nil || strings.Contains(output, "Exception") || strings.Contains(output, "Error:") || strings.Contains(output, "Warning: Activity not started") {
-			cleanup()
+			release()
 			return nil, errors.New("companion provisioning failed; update the Android app")
 		}
 	}
-	return func() {
+	return &Lease{ReleaseMapping: release, Close: func() {
 		stopCompanion(exe, device, c.providerURI())
-		cleanup()
-	}, nil
+		release()
+	}}, nil
+}
+
+// removeMapping removes a reverse mapping and reports whether it is gone. When
+// the claim is uncertain, it removes the mapping only if ADB lists the exact
+// port pair, which leads to the port this session holds on the PC.
+func removeMapping(exe string, base []string, mapping string, claimed bool) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	reverse := func(args ...string) (string, error) {
+		return runADB(ctx, exe, "", slices.Concat(base, []string{"reverse"}, args)...)
+	}
+	for attempt := range 3 {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return false
+			case <-time.After(200 * time.Millisecond):
+			}
+		}
+		if !claimed {
+			output, err := reverse("--list")
+			if err != nil {
+				continue
+			}
+			if !hasMapping(output, mapping) {
+				return true
+			}
+		}
+		if _, err := reverse("--remove", mapping); err == nil {
+			return true
+		}
+		claimed = false
+	}
+	return false
+}
+
+// hasMapping reports whether "adb reverse --list" shows mapping on both ends.
+// Each line ends with the phone port and the PC port.
+func hasMapping(output, mapping string) bool {
+	for line := range strings.Lines(output) {
+		if fields := strings.Fields(line); len(fields) > 2 && fields[len(fields)-2] == mapping && fields[len(fields)-1] == mapping {
+			return true
+		}
+	}
+	return false
 }
 
 // stopCompanion requests a graceful disconnect without force-stopping the package.

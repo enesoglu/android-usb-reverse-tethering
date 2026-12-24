@@ -4,11 +4,14 @@ package adb
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The fake ADB executable is a copy of this test binary. It recognises itself
@@ -31,6 +34,10 @@ type fakeResult struct {
 	Stdout string `json:"stdout"`
 	Stderr string `json:"stderr"`
 	Code   int    `json:"code"`
+	// Hang blocks until the client kills the process.
+	Hang bool `json:"hang"`
+	// Next answers the following invocation with the same arguments.
+	Next *fakeResult `json:"next"`
 }
 
 // fakeCall records one invocation the client under test performed.
@@ -53,7 +60,15 @@ func fakeADBMain() int {
 	}
 	args := os.Args[1:]
 	input, _ := io.ReadAll(os.Stdin)
+	repeats := 0
 	if path := os.Getenv(fakeLogEnv); path != "" {
+		if previous, err := readFakeCalls(path); err == nil {
+			for _, call := range previous {
+				if slices.Equal(call.Args, args) {
+					repeats++
+				}
+			}
+		}
 		line, err := json.Marshal(fakeCall{Args: args, Stdin: string(input)})
 		if err == nil {
 			if file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600); err == nil {
@@ -66,6 +81,12 @@ func fakeADBMain() int {
 	if !ok {
 		os.Stdout.WriteString("fake adb: unscripted invocation\n")
 		return 1
+	}
+	for ; repeats > 0 && result.Next != nil; repeats-- {
+		result = *result.Next
+	}
+	if result.Hang {
+		time.Sleep(time.Minute)
 	}
 	os.Stdout.WriteString(result.Stdout)
 	os.Stderr.WriteString(result.Stderr)
@@ -115,12 +136,20 @@ func installFakeADB(t *testing.T, script map[string]fakeResult) *fakeADB {
 // calls returns every invocation recorded so far, in order.
 func (fake *fakeADB) calls(t *testing.T) []fakeCall {
 	t.Helper()
-	raw, err := os.ReadFile(fake.log)
-	if os.IsNotExist(err) {
-		return nil
-	}
+	calls, err := readFakeCalls(fake.log)
 	if err != nil {
 		t.Fatalf("read fake adb log: %v", err)
+	}
+	return calls
+}
+
+func readFakeCalls(path string) ([]fakeCall, error) {
+	raw, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	var calls []fakeCall
 	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
@@ -129,9 +158,9 @@ func (fake *fakeADB) calls(t *testing.T) []fakeCall {
 		}
 		var call fakeCall
 		if err := json.Unmarshal([]byte(line), &call); err != nil {
-			t.Fatalf("decode fake adb log line %q: %v", line, err)
+			return nil, fmt.Errorf("decode line %q: %w", line, err)
 		}
 		calls = append(calls, call)
 	}
-	return calls
+	return calls, nil
 }

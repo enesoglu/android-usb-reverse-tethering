@@ -9,11 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const syntheticInstalledAPK = "/data/app/~~synthetic==/dev.usbreverse.lab-example==/base.apk"
@@ -180,14 +182,14 @@ func TestPrepareProvisionsAndReleasesSyntheticDevice(t *testing.T) {
 		fakeADBCommand("-t", "7", "reverse", "--remove", "tcp:31417"):                                                                  {},
 	})
 	client := &Client{APK: apk, Path: NewExePath(fake.path)}
-	cleanup, err := client.Prepare(context.Background(), device, config, true)
+	lease, err := client.Prepare(context.Background(), device, config, true)
 	if err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
-	if cleanup == nil {
-		t.Fatal("prepare returned no cleanup lease")
+	if lease == nil {
+		t.Fatal("prepare returned no lease")
 	}
-	cleanup()
+	lease.Close()
 
 	raw, err := json.Marshal(config)
 	if err != nil {
@@ -225,18 +227,151 @@ func TestPrepareProvisionsAndReleasesSyntheticDevice(t *testing.T) {
 	}
 }
 
+// prepareSynthetic scripts a phone that provisions cleanly, with changes on top.
+func prepareSynthetic(t *testing.T, changes map[string]fakeResult) (*fakeADB, func(context.Context) (*Lease, error)) {
+	t.Helper()
+	apk, digest := syntheticCompanion(t)
+	script := map[string]fakeResult{
+		fakeADBCommand("-t", "7", "get-devpath"):                               {Stdout: "usb:1-2\n"},
+		fakeADBCommand("-t", "7", "shell", "pm", "path", "dev.usbreverse.lab"): {Stdout: "package:" + syntheticInstalledAPK + "\n"},
+		fakeADBCommand("-t", "7", "shell", "sha256sum", syntheticInstalledAPK): {Stdout: digest + "  " + syntheticInstalledAPK + "\n"},
+		claimCommand:                             {},
+		fakeADBCommand("-t", "7", "shell", "sh"): {Stdout: "Result: Bundle[{result=started}]\n"},
+		fakeADBCommand("-t", "7", "shell", "content", "call", "--uri", "content://dev.usbreverse.lab.diagnostics", "--method", "stop"): {},
+		removeCommand: {},
+	}
+	maps.Copy(script, changes)
+	fake := installFakeADB(t, script)
+	client := &Client{APK: apk, Path: NewExePath(fake.path)}
+	return fake, func(ctx context.Context) (*Lease, error) {
+		return client.Prepare(ctx, Device{Serial: "synthetic-phone", Transport: "7"}, Provision{Port: 31417, Background: true}, false)
+	}
+}
+
+var (
+	claimCommand  = fakeADBCommand("-t", "7", "reverse", "--no-rebind", "tcp:31417", "tcp:31417")
+	listCommand   = fakeADBCommand("-t", "7", "reverse", "--list")
+	removeCommand = fakeADBCommand("-t", "7", "reverse", "--remove", "tcp:31417")
+)
+
+func (fake *fakeADB) count(t *testing.T, command string) (count int) {
+	t.Helper()
+	for _, call := range fake.calls(t) {
+		if fakeADBCommand(call.Args...) == command {
+			count++
+		}
+	}
+	return count
+}
+
+func TestReleaseMappingKeepsCompanionRunning(t *testing.T) {
+	fake, prepare := prepareSynthetic(t, nil)
+	lease, err := prepare(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // The second call must not remove the mapping again.
+		if !lease.ReleaseMapping() {
+			t.Fatal("mapping was not released")
+		}
+	}
+	stop := fakeADBCommand("-t", "7", "shell", "content", "call", "--uri", "content://dev.usbreverse.lab.diagnostics", "--method", "stop")
+	if fake.count(t, stop) != 0 {
+		t.Fatal("releasing the mapping stopped the companion")
+	}
+	lease.Close()
+	if fake.count(t, stop) != 1 || fake.count(t, removeCommand) != 1 {
+		t.Fatalf("want one companion stop and one removal: %#v", fake.calls(t))
+	}
+}
+
+func TestReleaseMappingRetries(t *testing.T) {
+	const ours, foreign = "UsbFfs tcp:31417 tcp:31417\n", "UsbFfs tcp:31417 tcp:8081\n"
+	failed := fakeResult{Code: 1}
+	for name, test := range map[string]struct {
+		remove, list fakeResult
+		want         bool
+		removals     int
+	}{
+		"second attempt succeeds":    {fakeResult{Code: 1, Next: &fakeResult{}}, fakeResult{Stdout: ours}, true, 2},
+		"already removed":            {failed, fakeResult{}, true, 1},
+		"port reused by another app": {failed, fakeResult{Stdout: foreign}, true, 1},
+		"bounded":                    {failed, fakeResult{Stdout: ours}, false, 3},
+		"phone gone":                 {failed, failed, false, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake, prepare := prepareSynthetic(t, map[string]fakeResult{removeCommand: test.remove, listCommand: test.list})
+			lease, err := prepare(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := lease.ReleaseMapping(); got != test.want {
+				t.Errorf("released = %v, want %v", got, test.want)
+			}
+			// Slow machines may reach the overall time limit before the last retry.
+			if got := fake.count(t, removeCommand); got > test.removals || test.want && got != test.removals {
+				t.Errorf("tried %d removals, want %d", got, test.removals)
+			}
+		})
+	}
+}
+
+func TestInterruptedClaimRemovesOnlyOwnMapping(t *testing.T) {
+	for name, test := range map[string]struct {
+		list     string
+		removals int
+	}{
+		"applied":            {"UsbFfs tcp:8081 tcp:8081\nUsbFfs tcp:31417 tcp:31417\n", 1},
+		"not applied":        {"UsbFfs tcp:8081 tcp:8081\n", 0},
+		"held by other tool": {"UsbFfs tcp:31417 tcp:8081\n", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake, prepare := prepareSynthetic(t, map[string]fakeResult{claimCommand: {Hang: true}, listCommand: {Stdout: test.list}})
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			ended := make(chan error, 1)
+			go func() {
+				_, err := prepare(ctx)
+				ended <- err
+			}()
+			for deadline := time.Now().Add(20 * time.Second); fake.count(t, claimCommand) == 0; time.Sleep(10 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the mapping was never claimed")
+				}
+			}
+			cancel()
+			if err := <-ended; err == nil {
+				t.Fatal("interrupted claim was reported as success")
+			}
+			if got := fake.count(t, removeCommand); got != test.removals {
+				t.Fatalf("removed %d mappings, want %d: %#v", got, test.removals, fake.calls(t))
+			}
+		})
+	}
+}
+
+func TestRefusedClaimLeavesMappingAlone(t *testing.T) {
+	fake, prepare := prepareSynthetic(t, map[string]fakeResult{claimCommand: {Stderr: "adb: error: cannot rebind existing socket\n", Code: 1}})
+	if lease, err := prepare(context.Background()); err == nil || lease != nil {
+		t.Fatalf("refused claim returned lease %v, error %v", lease, err)
+	}
+	if fake.count(t, removeCommand) != 0 || fake.count(t, listCommand) != 0 {
+		t.Fatalf("touched another tool's mapping: %#v", fake.calls(t))
+	}
+}
+
 func TestPrepareRefusesForceStoppedCompanion(t *testing.T) {
 	fake := installFakeADB(t, map[string]fakeResult{
 		fakeADBCommand("-t", "7", "get-devpath"):                                       {Stdout: "usb:1-2\n"},
 		fakeADBCommand("-t", "7", "shell", "dumpsys", "package", "dev.usbreverse.lab"): {Stdout: "Packages:\n  User 0: installed=true stopped=true\n"},
 	})
 	client := &Client{APK: filepath.Join(t.TempDir(), "missing.apk"), Path: NewExePath(fake.path)}
-	cleanup, err := client.Prepare(context.Background(), Device{Serial: "synthetic-phone", Transport: "7"}, Provision{Port: 31417}, true)
+	lease, err := client.Prepare(context.Background(), Device{Serial: "synthetic-phone", Transport: "7"}, Provision{Port: 31417}, true)
 	if !errors.Is(err, ErrForceStopped) {
 		t.Fatalf("prepare error = %v, want %v", err, ErrForceStopped)
 	}
-	if cleanup != nil {
-		t.Fatal("force-stopped companion returned a cleanup lease")
+	if lease != nil {
+		t.Fatal("force-stopped companion returned a lease")
 	}
 	if calls := fake.calls(t); len(calls) != 2 {
 		t.Fatalf("force-stopped companion received %d ADB calls, want 2: %#v", len(calls), calls)
@@ -255,14 +390,14 @@ func TestPrepareInstallsChangedCompanion(t *testing.T) {
 		fakeADBCommand("-t", "7", "reverse", "--remove", "tcp:31417"):                                                                  {},
 	})
 	client := &Client{APK: apk, Path: NewExePath(fake.path)}
-	cleanup, err := client.Prepare(context.Background(), Device{Serial: "synthetic-phone", Transport: "7"}, Provision{Port: 31417, Background: true}, false)
+	lease, err := client.Prepare(context.Background(), Device{Serial: "synthetic-phone", Transport: "7"}, Provision{Port: 31417, Background: true}, false)
 	if err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
-	if cleanup == nil {
-		t.Fatal("prepare returned no cleanup lease")
+	if lease == nil {
+		t.Fatal("prepare returned no lease")
 	}
-	cleanup()
+	lease.Close()
 	calls := fake.calls(t)
 	if len(calls) != 7 {
 		t.Fatalf("recorded %d ADB calls, want 7: %#v", len(calls), calls)
@@ -285,12 +420,12 @@ func TestPrepareReportsInstallFailure(t *testing.T) {
 		fakeADBCommand("-t", "7", "install", "-r", apk):                        {Stdout: "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]\n"},
 	})
 	client := &Client{APK: apk, Path: NewExePath(fake.path)}
-	cleanup, err := client.Prepare(context.Background(), Device{Serial: "synthetic-phone", Transport: "7"}, Provision{Port: 31417}, false)
+	lease, err := client.Prepare(context.Background(), Device{Serial: "synthetic-phone", Transport: "7"}, Provision{Port: 31417}, false)
 	if err == nil || !strings.Contains(err.Error(), "could not verify/install") {
 		t.Fatalf("prepare error = %v, want an install failure", err)
 	}
-	if cleanup != nil {
-		t.Fatal("failed install returned a cleanup lease")
+	if lease != nil {
+		t.Fatal("failed install returned a lease")
 	}
 	for _, call := range fake.calls(t) {
 		if len(call.Args) > 2 && call.Args[2] == "reverse" {
