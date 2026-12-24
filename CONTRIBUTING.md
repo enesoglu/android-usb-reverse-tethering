@@ -30,7 +30,7 @@ Use `go test -race ./...` with a C compiler for concurrency checks. The build an
 
 ### Windows and device checks
 
-`check.ps1` covers Go tests/vet, Python delivery validation, 4,376 Java framing cases, the Android downlink buffer, Android reconnect policy, signed APK compilation, WPF formatting/build, tray/restore/startup behavior, companion tampering, and safe SDK-archive extraction. CI runs `check.ps1` in its `windows-full` job, which a pull request that changes only Markdown, `docs/images` or `site/` skips. Actual Android VPN consent, OEM policies, cable reconnect and real throughput still require a phone; compilation is not evidence those cases passed.
+`check.ps1` covers Go tests/vet, Python delivery validation, 4,376 Java framing cases, the Android downlink buffer and receive window, Android reconnect policy, signed APK compilation, WPF formatting/build, tray/restore/startup behavior, companion tampering, and safe SDK-archive extraction. CI runs `check.ps1` in its `windows-full` job, which a pull request that changes only Markdown, `docs/images` or `site/` skips. Actual Android VPN consent, OEM policies, cable reconnect and real throughput still require a phone; compilation is not evidence those cases passed.
 
 ## Change expectations
 
