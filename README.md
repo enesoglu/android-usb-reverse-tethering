@@ -116,7 +116,7 @@ If you are looking for a **gnirehtet GUI** or a **Tetrd alternative**, this is a
 - Windows x64; tested on Windows 11. Windows 10 is not part of the verified device matrix. Linux and macOS have a [terminal app](docs/INSTALLATION-CLI.md) for x86-64 and ARM64. The phone companion requires Android.
 - Android 10 or newer, a data-capable cable, and USB-debugging authorization. Some Windows devices need an official OEM ADB driver.
 - One active phone. On Windows backends without USB device-path reporting, connect only one Android USB device to avoid ambiguous selection.
-- IPv4 TCP and UDP. General IPv6 forwarding and ICMP/ping are not implemented.
+- TCP and UDP over IPv4, and over IPv6 when the computer has a public IPv6 connection as the phone connects. IPv6 has not been tested on a physical phone yet. ICMP/ping is not implemented.
 - Android allows one active VPN per profile; this connection replaces another phone VPN.
 - Some apps require a Wi-Fi/cellular transport even when a VPN provides working internet.
 - Windows downloads are currently **not Authenticode-signed**. Verify the repository and release checksums; never disable antivirus or organization policies to run them.
@@ -125,7 +125,7 @@ The app installs no network adapter, changes no Windows routing or Internet Conn
 
 ## Security and privacy
 
-The USB tunnel uses TLS 1.3, pinned public keys, and a fresh session nonce. Windows protects identity and pairing files with current-user DPAPI. Linux and macOS use owner-only filesystem permissions. Android keeps its client key in Keystore. Private-network destinations are blocked by default, and the PC itself stays blocked when LAN access is enabled. The app also treats carrier NAT space (`100.64.0.0/10`) as private and refreshes the list of PC addresses during the session. The app has no telemetry, accounts, cloud relay, or advertising.
+The USB tunnel uses TLS 1.3, pinned public keys, and a fresh session nonce. Windows protects identity and pairing files with current-user DPAPI. Linux and macOS use owner-only filesystem permissions. Android keeps its client key in Keystore. Private-network destinations are blocked by default, and the PC itself stays blocked when LAN access is enabled. The app also treats carrier NAT space (`100.64.0.0/10`) as private and refreshes the list of PC addresses during the session. Over IPv6, it treats the computer's whole site (`/48`) as the local network. The app has no telemetry, accounts, cloud relay, or advertising.
 
 This is **not an anonymity VPN**: phone traffic leaves through the computer's internet connection. Android may fall back to Wi-Fi or mobile data after disconnection unless you configure and verify its **Always-on VPN / Block connections without VPN** policy. No independent audit or certification is claimed. See the [threat model](docs/security.md), [privacy notes](PRIVACY.md), and [security reporting policy](SECURITY.md).
 
@@ -160,7 +160,7 @@ The [reverse-tethering engineering guide](docs/reverse-tethering-engineering.md)
 2. Expand screen-off, long-duration, QUIC, Windows, and Android device testing.
 3. Add trusted Windows code signing and package-manager distribution after the installer stabilizes.
 4. Evaluate AOA/WinUSB or a virtual-adapter transport through measurements, not assumed speed guarantees.
-5. Improve multi-device USB selection and evaluate IPv6/ICMP with matching security tests.
+5. Improve multi-device USB selection and evaluate ICMP with matching security tests.
 
 ## License
 

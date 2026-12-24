@@ -94,7 +94,7 @@ Open **Preferences** in the Windows app:
 
 Click **Save preferences**. Use the tray icon to reopen the window. Use **Disconnect** to stop sharing for this attachment; use **Exit** to stop the Windows app completely. A manual stop stays stopped until a new USB attachment or an explicit Connect. After an Android force-stop, open the phone app and select **Connect** in Windows or reconnect the USB cable.
 
-Under **Network access**, **Allow access to other devices on my local network** is off by default. Choose it only if the phone needs access to other private-network devices. The PC itself stays blocked. This preference also covers carrier NAT addresses (`100.64.0.0/10`), including Tailscale. Select a public IPv4 resolver if you want to keep LAN access off. DNS and LAN changes apply to the next connection.
+Under **Network access**, **Allow access to other devices on my local network** is off by default. Choose it only if the phone needs access to other devices on your network. The PC itself stays blocked. This preference also covers carrier NAT addresses (`100.64.0.0/10`), including Tailscale, and local devices that have public IPv6 addresses. Select a public IPv4 resolver if you want to keep LAN access off. DNS and LAN changes apply to the next connection.
 
 ## 9. Understand fallback and speed
 
@@ -140,7 +140,7 @@ Use matching official packages from the same release. A modified build cannot up
 
 ### Connected, but an app cannot use the internet
 
-Confirm the PC itself can browse. Test a normal browser on the phone. Some apps insist on Wi-Fi/cellular even with a working VPN. Check the IPv4 DNS preference. If your resolver is in a range that requires LAN access, use a public IPv4 resolver or enable LAN access and reconnect. This version forwards IPv4 TCP/UDP; general IPv6 and ping are not supported.
+Confirm the PC itself can browse. Test a normal browser on the phone. Some apps insist on Wi-Fi/cellular even with a working VPN. Check the IPv4 DNS preference. If your resolver is in a range that requires LAN access, use a public IPv4 resolver or enable LAN access and reconnect. Ping is not supported. IPv6-only sites work when the PC has a public IPv6 connection before the phone connects; reconnect if it was added later.
 
 ### Closing the window did not stop sharing
 

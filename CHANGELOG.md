@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reach IPv6-only sites and services from the phone when the computer has a public IPv6 connection. Android still prefers IPv4 for hosts that support both, and the phone's VPN stays IPv4-only when the computer has no IPv6. Local devices with public IPv6 addresses stay blocked unless LAN access is on.
 - Group terminal help options by the commands that use them, including the development state directory.
 - Forget a disconnected phone that was left in phone sharing mode. It no longer resumes sharing or connects automatically when it returns.
 - On Windows, prevent two sign-in sessions of the same user, for example over Remote Desktop, from running USB Relay on the same saved pairings. A second copy could keep trusting a forgotten phone and restore its pairing.
