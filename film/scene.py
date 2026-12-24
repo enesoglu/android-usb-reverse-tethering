@@ -84,7 +84,7 @@ def bore(w,t,x,depth):
 cut(body,[bore(.92,.34,0,.75)]+[bore(.13,.13,s*(1.5+.27*i),.25) for s in(-1,1) for i in range(5)])
 tongue=put(slab('tongue',.62,.07,.55,.03,.01,black,4,2),phone,(0,-7.15,.42),(math.radians(90),0,0))
 glass=put(slab('glass',7.3,15.7,.03,1.06,.02,black,14,3),phone,(0,0,.83))
-P_IMG=['off.png','on0.png','on1.png','on2.png','on3.png','on4.png']
+P_IMG=['off.png']+[f'on{k}.png' for k in range(9)]
 ps,pimg,pb,pim=screen('pscreen',7.04,15.44,.95,P_IMG,1);put(ps,phone,(0,0,.8615))
 put(slab('btn',.12,1.6,.3,.06,.05,alu,6,3),phone,(3.76,2.2,.27))
 

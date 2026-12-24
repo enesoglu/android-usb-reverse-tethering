@@ -34,7 +34,7 @@ def pose(t,force=None):
     # screen
     online=t>=.475
     if online:
-        n=sum(t>=x for x in(.60,.635,.67,.705));pimg.image=pim[1+n]
+        n=sum(t>=.59+.015*k for k in range(8));pimg.image=pim[1+n]
     else:pimg.image=pim[0]
     day=ss(.46,.68,t) if force is None else force
     pb.inputs['Emission Strength'].default_value=lerp(1.0,1.5,day) if online else .8
