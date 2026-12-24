@@ -1,0 +1,40 @@
+name: Relay speed
+on:
+  pull_request:
+    paths:
+      - 'internal/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'scripts/compare-speed.py'
+      - '.github/workflows/speed.yml'
+permissions:
+  contents: read
+concurrency:
+  group: speed-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  # Warns about a slowdown but does not fail on one; shared runners vary too much.
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Compare with the base branch
+        run: |
+          go test -c -o "$RUNNER_TEMP/change.test" ./internal/securetunnel
+          # HEAD is the pull request merged into its base, so its first parent is the base.
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          # Both sides run the same benchmark, even if the base has an older copy or none.
+          cp internal/securetunnel/speed_test.go "$RUNNER_TEMP/base/internal/securetunnel/"
+          if ! (cd "$RUNNER_TEMP/base" && go test -c -o "$RUNNER_TEMP/base.test" ./internal/securetunnel); then
+            echo "::warning title=Relay speed::The benchmark does not build on the base branch, so speed was not compared."
+            exit 0
+          fi
+          python3 scripts/compare-speed.py "$RUNNER_TEMP/base.test" "$RUNNER_TEMP/change.test"
