@@ -14,6 +14,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -178,10 +179,25 @@ func fixture(t *testing.T, known bool) (*Manager, *fakeADB, context.Context) {
 		config.Trusted = []Trusted{{Serial: "synthetic-phone", Pin: phone.Pin, Model: "Synthetic Android"}}
 	}
 	m := New(backend, host, config, func(Config) error { return nil })
+	m.hasIPv6 = func() bool { return false }
 	ctx, cancel := context.WithCancel(context.Background())
 	m.ctx = ctx
 	t.Cleanup(func() { cancel(); m.shutdown.Wait() })
 	return m, backend, ctx
+}
+func TestPhoneIsOfferedIPv6OnlyWhenThePCHasIt(t *testing.T) {
+	for _, available := range []bool{false, true} {
+		m, f, ctx := fixture(t, true)
+		m.hasIPv6 = func() bool { return available }
+		_, provision, _ := startSession(t, m, f, ctx, f.phone.Pin)
+		if provision.IPv6 != available {
+			t.Errorf("PC IPv6 %v: phone was offered %v", available, provision.IPv6)
+		}
+		encoded, err := json.Marshal(provision)
+		if err != nil || strings.Contains(string(encoded), `"ipv6"`) != available {
+			t.Errorf("PC IPv6 %v: unexpected configuration fields (%v)", available, err)
+		}
+	}
 }
 func TestPhoneStartupTimeoutReleasesMapping(t *testing.T) {
 	m, f, ctx := fixture(t, true)

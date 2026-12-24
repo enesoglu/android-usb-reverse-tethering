@@ -135,6 +135,7 @@ type Manager struct {
 	bootID             string
 	closed             bool
 	diagnosticPorts    map[uint16]bool
+	hasIPv6            func() bool // Replaced in tests.
 	phoneSwitching     bool
 	phoneSwitchMessage string
 	sharingMessages    map[string]string
@@ -156,7 +157,7 @@ func New(backend Backend, host identity.Identity, config Config, save func(Confi
 		config.PhoneShares = shares
 		config.PhoneSharing = nil
 	}
-	return &Manager{bootID: hex.EncodeToString(boot), backend: backend, host: host, config: config, save: save, state: "disconnected", message: msgConnectPhoneToBegin, suppressed: map[string]bool{}, attempts: map[string]int{}, retry: map[string]time.Time{}, sharingMessages: map[string]string{}}
+	return &Manager{hasIPv6: relay.HostHasIPv6, bootID: hex.EncodeToString(boot), backend: backend, host: host, config: config, save: save, state: "disconnected", message: msgConnectPhoneToBegin, suppressed: map[string]bool{}, attempts: map[string]int{}, retry: map[string]time.Time{}, sharingMessages: map[string]string{}}
 }
 func (m *Manager) Run(ctx context.Context) {
 	m.mu.Lock()
@@ -373,7 +374,10 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 	if _, err = rand.Read(nonce); err != nil {
 		return errors.New(msgCouldNotGenerateSecureSession)
 	}
-	provision := adb.Provision{MTU: relay.MTU, Port: listener.Addr().(*net.TCPAddr).Port, Pin: m.host.Pin, Nonce: hex.EncodeToString(nonce), DNS: settings.DNS, Background: automatic, AttachID: m.bootID + ":" + s.device.Transport}
+	// The phone gets IPv6 only when the PC has it, and the relay forwards it only
+	// when the phone was offered it. IPv4-only PCs keep an IPv4-only tunnel.
+	ipv6 := m.hasIPv6()
+	provision := adb.Provision{IPv6: ipv6, MTU: relay.MTU, Port: listener.Addr().(*net.TCPAddr).Port, Pin: m.host.Pin, Nonce: hex.EncodeToString(nonce), DNS: settings.DNS, Background: automatic, AttachID: m.bootID + ":" + s.device.Transport}
 	lease, err := m.backend.Prepare(ctx, s.device, provision, automatic)
 	if err != nil {
 		return err
@@ -392,7 +396,7 @@ func (m *Manager) runSession(ctx context.Context, s *session, expected string, r
 	// Re-read the PC's addresses during the session so adapters that appear
 	// later (VPN, WSL, Docker) stay unreachable from the phone.
 	hosts := relay.NewHostAddressCache(ctx, time.Second)
-	policy := relay.Policy{AllowLAN: settings.AllowLAN, IsHostAddress: hosts.Contains, DiagnosticPorts: m.diagnosticPorts}
+	policy := relay.Policy{AllowLAN: settings.AllowLAN, IsHostAddress: hosts.Contains, IPv6: ipv6, IsHostSite: hosts.ContainsSite, DiagnosticPorts: m.diagnosticPorts}
 	// Any phone app can reach the listener, so peers authenticate concurrently
 	// and a stalled one cannot hold up the phone. m.mu guards pending, winner
 	// and result while peers run.

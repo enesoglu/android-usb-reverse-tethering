@@ -47,6 +47,8 @@ type Provision struct {
 	Nonce      string `json:"nonce"`
 	DNS        string `json:"dns"`
 	Background bool   `json:"background"`
+	// IPv6 lets the phone route IPv6 into the tunnel. Older companions ignore it.
+	IPv6 bool `json:"ipv6,omitempty"`
 }
 
 // ErrForceStopped reports that Android marks the companion app as
