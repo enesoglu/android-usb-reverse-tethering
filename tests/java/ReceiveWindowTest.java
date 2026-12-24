@@ -120,6 +120,35 @@ public final class ReceiveWindowTest {
         return target[0];
     }
 
+    /** A window whose app has a full 51,200-byte buffer, with ten more segments held. */
+    static final class Full {
+        static final int RELAY = 1000000, PHONE = 5000, SEGMENT = 5120, WINDOW = 10 * SEGMENT;
+        final ArrayDeque<byte[]> sent = new ArrayDeque<>();
+        final ReceiveWindow window = new ReceiveWindow((p, size) -> {
+            check(checksum(p, 20, size, checksum(p, 12, 20, 6 + size - 20)) == 0xffff, "downlink checksum");
+            sent.add(java.util.Arrays.copyOf(p, size));
+        });
+        int clock = 1;
+        Full() throws IOException {
+            byte[] syn = packet(false, 40000, PHONE - 1, 0, SYN, 65535, 1, null, 0, true);
+            window.fromPhone(syn, syn.length);
+            byte[] reply = packet(true, 40000, RELAY - 1, PHONE, SYN | ACK, 65535, 1, null, 0, true);
+            window.fromRelay(reply, reply.length);
+            phone(PHONE, RELAY, WINDOW);
+            for (int i = 0; i < 20; i++) relay(RELAY + i * SEGMENT, PHONE, SEGMENT);
+            phone(PHONE, RELAY + WINDOW, 0);
+            sent.clear();
+        }
+        void phone(int seq, int ack, int free) throws IOException {
+            byte[] p = packet(false, 40000, seq, ack, ACK, free >> SCALE, clock, null, 0, false);
+            window.fromPhone(p, p.length);
+        }
+        void relay(int seq, int ack, int length) throws IOException {
+            byte[] p = packet(true, 40000, seq, ack, ACK, 1000, ++clock, new byte[length], length, false);
+            window.fromRelay(p, p.length);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         for (int seed = 0; seed < 400; seed++) {
             Random random = new Random(seed);
@@ -163,6 +192,24 @@ public final class ReceiveWindowTest {
         }
         for (int i = 0; i < 100 && !full.finished; i++) { full.unread = 0; full.acknowledge(); }
         check(full.finished, "FIN after a full window was lost");
+
+        // If Android's window update was lost, a retransmission of held data must make it repeat the update.
+        Full lost = new Full();
+        lost.relay(Full.RELAY + Full.WINDOW, Full.PHONE, Full.SEGMENT);
+        check(lost.sent.size() == 1 && lost.sent.peek().length == 52 && get32(lost.sent.peek(), 24) == Full.RELAY + Full.WINDOW - 1, "no window probe");
+
+        // Held data must not carry an ACK far behind the upload progress Android already knows.
+        Full stale = new Full();
+        stale.relay(Full.RELAY + 2 * Full.WINDOW, Full.PHONE + (2 << 20), 0);
+        stale.sent.clear();
+        stale.phone(Full.PHONE + (2 << 20), Full.RELAY + Full.WINDOW, Full.WINDOW);
+        check(stale.sent.size() == 10, "held data was not released");
+        for (byte[] p : stale.sent) check(get32(p, 28) == Full.PHONE + (2 << 20), "held data kept an old ACK");
+
+        // A retransmission of held data can also bring a new upload ACK.
+        Full carried = new Full();
+        carried.relay(Full.RELAY + Full.WINDOW + Full.SEGMENT, Full.PHONE + 3000, Full.SEGMENT);
+        check(!carried.sent.isEmpty() && get32(carried.sent.peek(), 28) == Full.PHONE + 3000, "upload ACK on a retransmission was lost");
 
         // A reset must reach the app even while data is held.
         Connection reset = connect(new Random(2), 55000, 4 << 20, true, 0);

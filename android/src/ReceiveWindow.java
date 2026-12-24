@@ -117,16 +117,19 @@ public final class ReceiveWindow {
             byte[] last = flow.held.peekLast();
             int next = last == null ? flow.passed : end(last, tcpOffset(last, last.length), last.length);
             if (end == seq) {
-                if (flow.held.isEmpty()) pass(flow, p, size, tcp, end); else acknowledge(flow, p, tcp);
+                if (flow.held.isEmpty()) pass(flow, p, size, tcp, end); else acknowledge(flow, p, tcp, false);
                 return;
             }
+            if (int32(p, tcp + 8) - flow.relayAck > 0) acknowledge(flow, p, tcp, false);
             if (end - (flags & FIN) - flow.offered > 0) return; // Never hold more than was offered. A FIN may follow a full window.
             if (seq - next <= 0 && end - next > 0) {
-                if (int32(p, tcp + 8) - flow.relayAck > 0) acknowledge(flow, p, tcp);
                 flow.held.add(java.util.Arrays.copyOf(p, size));
             } else if (end - next > 0) {
                 tun.write(p, size); // A gap in the relay's data: leave recovery to TCP.
                 return;
+            } else if (seq - flow.passed <= 0) {
+                // The relay resends the oldest held data, so a window update from Android may be lost. Ask again.
+                acknowledge(flow, p, tcp, true);
             }
             release(flow);
         }
@@ -152,6 +155,12 @@ public final class ReceiveWindow {
         if (end - flow.passed > 0) flow.passed = end;
         if ((p[tcp + 13] & FIN) != 0) flow.finished = true;
         if (int32(p, tcp + 8) - flow.relayAck > 0) flow.relayAck = int32(p, tcp + 8);
+        else if (flow.open) { // Android may reject held data whose ACK is far behind the latest one.
+            int sum = adjust(int16(p, tcp + 16), int16(p, tcp + 8), flow.relayAck >>> 16);
+            put16(p, tcp + 16, adjust(sum, int16(p, tcp + 10), flow.relayAck & 0xffff));
+            put16(p, tcp + 8, flow.relayAck >>> 16);
+            put16(p, tcp + 10, flow.relayAck);
+        }
         refreshTime(flow, p, tcp);
         tun.write(p, size);
     }
@@ -170,8 +179,11 @@ public final class ReceiveWindow {
         }
     }
 
-    /** Uploads must not wait for held download data, so their ACK goes ahead of it. */
-    private void acknowledge(Flow flow, byte[] p, int tcp) throws IOException {
+    /**
+     * Uploads must not wait for held download data, so their ACK goes ahead of it.
+     * A probe repeats an old sequence number, which makes Android answer with its current window.
+     */
+    private void acknowledge(Flow flow, byte[] p, int tcp, boolean probe) throws IOException {
         int length = tcp + ((p[tcp + 12] >> 4 & 15) << 2);
         byte[] a = java.util.Arrays.copyOf(p, length);
         put16(a, 2, length);
@@ -180,6 +192,7 @@ public final class ReceiveWindow {
         a[tcp + 13] = ACK;
         // The last segment may have overrun a tiny window and been lost, so stay inside the window.
         int seq = flow.passed - flow.right > 0 ? flow.right : flow.passed;
+        if (probe) seq = flow.acked - 1;
         put16(a, tcp + 4, seq >>> 16);
         put16(a, tcp + 6, seq);
         a[tcp + 16] = a[tcp + 17] = 0;
