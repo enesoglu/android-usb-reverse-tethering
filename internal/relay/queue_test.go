@@ -41,7 +41,7 @@ func TestFairQueueDoesNotHideSmallFlowBehindBulk(t *testing.T) {
 	second := q.tryRead()
 	defer second.DecRef()
 	key, _ := keyFor(second)
-	if binary.BigEndian.Uint16(key[8:10]) != 2000 {
+	if binary.BigEndian.Uint16(key[keyPorts:keyPorts+2]) != 2000 {
 		t.Fatal("small flow was stuck behind bulk backlog")
 	}
 }

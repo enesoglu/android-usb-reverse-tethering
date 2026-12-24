@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/netip"
 	"runtime"
-	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -22,6 +21,7 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/header"
 	"gvisor.dev/gvisor/pkg/tcpip/link/channel"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
+	"gvisor.dev/gvisor/pkg/tcpip/network/ipv6"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
@@ -43,7 +43,7 @@ type Metrics struct {
 	TransportFlushes atomic.Uint64
 	UDPQueueDrops    atomic.Uint64
 	QueuedPackets    atomic.Int64
-	UnsupportedIPv6  atomic.Uint64
+	UnsupportedIPv6  atomic.Uint64 // IPv6 packets discarded before the netstack
 	InPackets        atomic.Uint64
 	OutPackets       atomic.Uint64
 	InBytes          atomic.Uint64
@@ -194,12 +194,27 @@ func writePacketBuffer(writer *bufio.Writer, packet *stack.PacketBuffer) (int, e
 	return size, nil
 }
 
-func destination(id stack.TransportEndpointID) string {
-	address := id.LocalAddress.String()
-	if address == "10.0.2.2" {
-		address = "127.0.0.1"
+// target returns the address that a phone flow wants to reach.
+func target(id stack.TransportEndpointID) netip.AddrPort {
+	address, _ := netip.AddrFromSlice(id.LocalAddress.AsSlice())
+	return netip.AddrPortFrom(address, id.LocalPort)
+}
+
+// destination returns the host socket network and address for an allowed target.
+// The network fixes the IP version, so a flow is dialed as the policy saw it.
+func destination(transport string, target netip.AddrPort) (string, string) {
+	address := target.Addr()
+	switch address {
+	case emulatorHost:
+		address = netip.AddrFrom4([4]byte{127, 0, 0, 1})
+	case emulatorHost6:
+		address = netip.IPv6Loopback()
 	}
-	return net.JoinHostPort(address, strconv.Itoa(int(id.LocalPort)))
+	version := "4"
+	if address.Is6() {
+		version = "6"
+	}
+	return transport + version, netip.AddrPortFrom(address, target.Port()).String()
 }
 
 // Serve handles one authenticated tunnel and releases all flows when it ends.
@@ -262,8 +277,16 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 	conn.SetDeadline(time.Time{})
 	link := &endpoint{ctx: ctx, Endpoint: channel.New(1, uint32(mtu), ""), metrics: metrics, queue: newFairQueue(metrics)}
 	defer link.queue.close()
+	networks := []stack.NetworkProtocolFactory{ipv4.NewProtocol}
+	routes := []tcpip.Route{{Destination: header.IPv4EmptySubnet, NIC: 1}}
+	if policy.IPv6 {
+		// Zero options leave router advertisements, address generation and
+		// multicast reports disabled.
+		networks = append(networks, ipv6.NewProtocolWithOptions(ipv6.Options{}))
+		routes = append(routes, tcpip.Route{Destination: header.IPv6EmptySubnet, NIC: 1})
+	}
 	ipstack := stack.New(stack.Options{
-		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol},
+		NetworkProtocols:   networks,
 		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol},
 	})
 	defer ipstack.Close()
@@ -277,22 +300,22 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 	if err := ipstack.SetSpoofing(1, true); err != nil {
 		return errors.New(err.String())
 	}
-	ipstack.SetRouteTable([]tcpip.Route{{Destination: header.IPv4EmptySubnet, NIC: 1}})
+	ipstack.SetRouteTable(routes)
 	pool := newFlowPool(maxFlows, metrics)
 	dialer := flowDialer
 	// The forwarder silently drops SYNs beyond its own pending limit. Keep that
 	// above maxFlows so hanging dials reach the pool, which can evict them.
 	tcpForwarder := tcp.NewForwarder(ipstack, 1024*1024, 2*maxFlows, func(request *tcp.ForwarderRequest) {
-		id := request.ID()
-		address, parseErr := netip.ParseAddr(id.LocalAddress.String())
-		if parseErr != nil || !policy.allow(address, id.LocalPort) {
+		remote := target(request.ID())
+		if !policy.allow(remote.Addr(), remote.Port()) {
 			metrics.FlowRejections.Add(1)
 			request.Complete(true)
 			return
 		}
 		ctx, slot := pool.acquire(ctx)
 		defer pool.release(slot)
-		upstream, err := dialer.DialContext(ctx, "tcp4", destination(id))
+		network, address := destination("tcp", remote)
+		upstream, err := dialer.DialContext(ctx, network, address)
 		if err != nil {
 			metrics.DialFailures.Add(1)
 			request.Complete(true)
@@ -316,9 +339,8 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 	})
 	ipstack.SetTransportProtocolHandler(tcp.ProtocolNumber, tcpForwarder.HandlePacket)
 	udpForwarder := udp.NewForwarder(ipstack, func(request *udp.ForwarderRequest) bool {
-		id := request.ID()
-		address, parseErr := netip.ParseAddr(id.LocalAddress.String())
-		if parseErr != nil || !policy.allow(address, id.LocalPort) {
+		remote := target(request.ID())
+		if !policy.allow(remote.Addr(), remote.Port()) {
 			metrics.FlowRejections.Add(1)
 			return false
 		}
@@ -330,11 +352,12 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 			return true
 		}
 		downstream := gonet.NewUDPConn(&queue, ep)
-		idleLimit := udpIdleLimit(id.LocalPort)
+		idleLimit := udpIdleLimit(remote.Port())
 		go func() {
 			defer pool.release(slot)
 			defer downstream.Close()
-			upstream, err := dialer.DialContext(ctx, "udp4", destination(request.ID()))
+			network, address := destination("udp", remote)
+			upstream, err := dialer.DialContext(ctx, network, address)
 			if err != nil {
 				metrics.DialFailures.Add(1)
 				return
@@ -398,16 +421,20 @@ func serve(parent context.Context, conn net.Conn, token []byte, metrics *Metrics
 		if err != nil {
 			return err
 		}
+		protocol := ipv4.ProtocolNumber
 		if data[0]>>4 == 6 {
 			// Android emits IPv6 control frames even on an IPv4-only VPN.
-			// Count and discard them without terminating the IPv4 session.
-			metrics.UnsupportedIPv6.Add(1)
-			continue
+			// Count and discard them without terminating the session.
+			if !policy.IPv6 || !forwardableIPv6(data) {
+				metrics.UnsupportedIPv6.Add(1)
+				continue
+			}
+			protocol = ipv6.ProtocolNumber
 		}
 		metrics.InPackets.Add(1)
 		metrics.InBytes.Add(uint64(len(data)))
 		packet := stack.NewPacketBuffer(stack.PacketBufferOptions{Payload: buffer.MakeWithData(data)})
-		link.InjectInbound(ipv4.ProtocolNumber, packet)
+		link.InjectInbound(protocol, packet)
 		packet.DecRef()
 	}
 }

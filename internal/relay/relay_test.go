@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strconv"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/header"
 	"gvisor.dev/gvisor/pkg/tcpip/link/channel"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
+	"gvisor.dev/gvisor/pkg/tcpip/network/ipv6"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
@@ -74,7 +76,7 @@ func testClientPolicy(t *testing.T, negotiate bool, policy Policy) (*stack.Stack
 	}
 
 	link := channel.New(1024, MTU, "")
-	s := stack.New(stack.Options{NetworkProtocols: []stack.NetworkProtocolFactory{ipv4.NewProtocol}, TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol}})
+	s := stack.New(stack.Options{NetworkProtocols: []stack.NetworkProtocolFactory{ipv4.NewProtocol, ipv6.NewProtocol}, TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol}})
 	if err := s.CreateNIC(1, link); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +84,11 @@ func testClientPolicy(t *testing.T, negotiate bool, policy Policy) (*stack.Stack
 	if err := s.AddProtocolAddress(1, address, stack.AddressProperties{}); err != nil {
 		t.Fatal(err)
 	}
-	s.SetRouteTable([]tcpip.Route{{Destination: header.IPv4EmptySubnet, NIC: 1}})
+	address6 := tcpip.ProtocolAddress{Protocol: ipv6.ProtocolNumber, AddressWithPrefix: tcpip.AddressWithPrefix{Address: tcpip.AddrFrom16(netip.MustParseAddr("fd3c:8f1e:62d7::2").As16()), PrefixLen: 128}}
+	if err := s.AddProtocolAddress(1, address6, stack.AddressProperties{}); err != nil {
+		t.Fatal(err)
+	}
+	s.SetRouteTable([]tcpip.Route{{Destination: header.IPv4EmptySubnet, NIC: 1}, {Destination: header.IPv6EmptySubnet, NIC: 1}})
 	go func() {
 		for {
 			pkt := link.ReadContext(ctx)
@@ -105,7 +111,11 @@ func testClientPolicy(t *testing.T, negotiate bool, policy Policy) (*stack.Stack
 				return
 			}
 			pkt := stack.NewPacketBuffer(stack.PacketBufferOptions{Payload: buffer.MakeWithData(data)})
-			link.InjectInbound(ipv4.ProtocolNumber, pkt)
+			protocol := ipv4.ProtocolNumber
+			if data[0]>>4 == 6 {
+				protocol = ipv6.ProtocolNumber
+			}
+			link.InjectInbound(protocol, pkt)
 			pkt.DecRef()
 		}
 	}()
