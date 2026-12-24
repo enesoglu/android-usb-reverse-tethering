@@ -120,7 +120,7 @@ public final class ReceiveWindow {
                 if (flow.held.isEmpty()) pass(flow, p, size, tcp, end); else acknowledge(flow, p, tcp);
                 return;
             }
-            if (end - flow.offered > 0) return; // Never hold more than was offered.
+            if (end - (flags & FIN) - flow.offered > 0) return; // Never hold more than was offered. A FIN may follow a full window.
             if (seq - next <= 0 && end - next > 0) {
                 if (int32(p, tcp + 8) - flow.relayAck > 0) acknowledge(flow, p, tcp);
                 flow.held.add(java.util.Arrays.copyOf(p, size));

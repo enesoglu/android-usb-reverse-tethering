@@ -147,6 +147,23 @@ public final class ReceiveWindowTest {
             check(c.uploadAcked == c.phoneSeq, "upload ACK was rejected after packet loss, seed " + seed);
         }
 
+        // Data beyond the offered window must not be held, whatever the relay sends.
+        Connection flood = connect(new Random(3), 55000, 4 << 20, true, 0);
+        for (int i = 0; i < 200; i++) flood.step(false);
+        int edge = flood.relayRight;
+        for (int seq = flood.relayNext, i = 0; i < 100; i++, seq += 1000) flood.send(seq, 1000);
+        for (int i = 0; i < 100; i++) { flood.unread = 0; flood.acknowledge(); }
+        check(flood.phoneNext - edge <= 0, "held data beyond the offered window");
+
+        // A FIN takes one sequence number beyond a window that the data filled exactly.
+        Connection full = connect(new Random(4), 55000, 512 * 1024, true, 0);
+        while (full.relayNext - full.relayStart < full.total) {
+            int length = Math.min(MSS, full.total - (full.relayNext - full.relayStart));
+            full.send(full.relayNext, length); full.relayNext += length;
+        }
+        for (int i = 0; i < 100 && !full.finished; i++) { full.unread = 0; full.acknowledge(); }
+        check(full.finished, "FIN after a full window was lost");
+
         // A reset must reach the app even while data is held.
         Connection reset = connect(new Random(2), 55000, 4 << 20, true, 0);
         for (int i = 0; i < 200; i++) reset.step(false);
