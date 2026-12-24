@@ -33,6 +33,8 @@ type fakeADB struct {
 	lastCleaned    int
 	beforePhone    func(adb.Provision) // Runs before the phone dials.
 	prepared       func(adb.Provision)
+	release        func() bool // Replaces the early mapping removal.
+	closing        func()      // Runs when the session closes the lease.
 }
 
 func (f *fakeADB) List(context.Context) ([]adb.Device, error) {
@@ -70,7 +72,7 @@ func (f *fakeADB) SetUSBFunction(ctx context.Context, serial, function string) e
 	return errors.New("synthetic transport disconnected during USB switch")
 }
 func (f *fakeADB) TetherInternet(context.Context, string) (bool, bool) { return true, false }
-func (f *fakeADB) Prepare(ctx context.Context, d adb.Device, p adb.Provision, automatic bool) (func(), error) {
+func (f *fakeADB) Prepare(ctx context.Context, d adb.Device, p adb.Provision, automatic bool) (*adb.Lease, error) {
 	f.mu.Lock()
 	f.calls++
 	phone, skipPhone, prepareErr, beforePhone := f.phone, f.skipPhone, f.prepareErr, f.beforePhone
@@ -78,12 +80,23 @@ func (f *fakeADB) Prepare(ctx context.Context, d adb.Device, p adb.Provision, au
 	if prepareErr != nil {
 		return nil, prepareErr
 	}
-	cleanup := func() { f.mu.Lock(); f.cleaned++; f.mu.Unlock() }
+	lease := &adb.Lease{
+		ReleaseMapping: func() bool { return f.release == nil || f.release() },
+		Close: func() {
+			f.mu.Lock()
+			f.cleaned++
+			closing := f.closing
+			f.mu.Unlock()
+			if closing != nil {
+				closing()
+			}
+		},
+	}
 	if f.prepared != nil {
 		f.prepared(p)
 	}
 	if skipPhone {
-		return cleanup, nil
+		return lease, nil
 	}
 	go func() {
 		if beforePhone != nil {
@@ -109,7 +122,7 @@ func (f *fakeADB) Prepare(ctx context.Context, d adb.Device, p adb.Provision, au
 		f.mu.Unlock()
 		<-ctx.Done()
 	}()
-	return cleanup, nil
+	return lease, nil
 }
 
 // phoneTLS is the TLS configuration of a phone provisioned with p.

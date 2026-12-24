@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -239,5 +240,96 @@ func TestCancelledSessionClosesPendingPeers(t *testing.T) {
 	}
 	for _, conn := range silent {
 		requireClosed(t, conn)
+	}
+}
+
+func portBound(p adb.Provision) bool {
+	listener, err := net.Listen("tcp4", "127.0.0.1:"+strconv.Itoa(p.Port))
+	if err == nil {
+		listener.Close()
+	}
+	return err != nil
+}
+
+func TestCancelledSessionKeepsPortUntilMappingIsRemoved(t *testing.T) {
+	m, f, ctx := fixture(t, true)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	bound := false
+	_, p, ended := startSession(t, m, f, ctx, f.phone.Pin)
+	f.mu.Lock()
+	f.closing = func() { bound = portBound(p) }
+	f.mu.Unlock()
+	cancel()
+	waitEnded(t, ended)
+	if !bound {
+		t.Fatal("PC port was freed before the mapping was removed")
+	}
+}
+
+func TestMappingIsRemovedOnceAuthenticated(t *testing.T) {
+	for _, removed := range []bool{true, false} {
+		t.Run(strconv.FormatBool(removed), func(t *testing.T) {
+			m, f, ctx := fixture(t, true)
+			releasing, finished := make(chan struct{}), make(chan struct{})
+			finish := sync.OnceFunc(func() { close(finished) })
+			defer finish()
+			f.release = func() bool {
+				m.Snapshot() // Deadlocks if the manager lock is held.
+				close(releasing)
+				<-finished
+				return removed
+			}
+			_, p, ended := startSession(t, m, f, ctx, f.phone.Pin)
+			boundAtClose := false
+			f.mu.Lock()
+			f.closing = func() { boundAtClose = portBound(p) }
+			f.mu.Unlock()
+			conn, err := dialPhone(p, f.phone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			sendNonce(t, conn, p)
+			if !accepted(conn) {
+				t.Fatal("phone was not accepted")
+			}
+			select {
+			case <-releasing:
+			case <-time.After(eventLimit):
+				t.Fatal("mapping was not removed after authentication")
+			}
+			if !portBound(p) {
+				t.Fatal("PC port was freed before the mapping was removed")
+			}
+			finish()
+			if removed {
+				waitFor(t, func() bool {
+					probe, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(p.Port))
+					if err == nil {
+						probe.Close()
+					}
+					return err != nil
+				})
+			}
+			f.mu.Lock()
+			cleaned := f.cleaned
+			f.mu.Unlock()
+			if cleaned != 0 {
+				t.Fatal("companion was stopped while the tunnel was running")
+			}
+			if _, err := conn.Write([]byte{0, 0, 1}); err != nil {
+				t.Fatal(err)
+			}
+			if err := waitEnded(t, ended); !errors.Is(err, relay.ErrPeerDisconnected) {
+				t.Fatalf("session returned %v", err)
+			}
+			if f.cleaned != 1 {
+				t.Fatal("session end did not close the lease")
+			}
+			if !removed && !boundAtClose {
+				t.Fatal("PC port was freed while the mapping remained")
+			}
+		})
 	}
 }
