@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Group terminal help options by the commands that use them, including the development state directory.
+- Block all phone traffic until the PC's own addresses are known. If the first address lookup of a session failed, the phone could briefly reach services on the PC. The lookup is retried about once a second.
 
 ## 0.5.0-alpha.6
 

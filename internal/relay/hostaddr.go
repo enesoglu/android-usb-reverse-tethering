@@ -13,7 +13,8 @@ import (
 // during a session (VPN, WSL, Docker) are blocked within about one interval.
 // Lookups never wait on a read: they cost one atomic load and one map read.
 type HostAddressCache struct {
-	lookup    func() ([]net.Addr, error)
+	lookup func() ([]net.Addr, error)
+	// addresses is nil until a lookup has succeeded.
 	addresses atomic.Pointer[map[netip.Addr]bool]
 }
 
@@ -41,15 +42,19 @@ func newHostAddressCache(ctx context.Context, interval time.Duration, lookup fun
 	return cache
 }
 
-// Contains reports whether address is currently assigned to a local interface.
+// Contains reports whether address must be treated as assigned to a local
+// interface. Until a lookup has succeeded the PC's addresses are unknown, so it
+// returns true for every address.
 func (c *HostAddressCache) Contains(address netip.Addr) bool {
-	return (*c.addresses.Load())[address.Unmap()]
+	addresses := c.addresses.Load()
+	return addresses == nil || (*addresses)[address.Unmap()]
 }
 
-// reload replaces the address set. A failed read keeps the previous addresses.
+// reload replaces the address set. A failed read, or one without any usable
+// address, keeps the previous state: a working PC always has a loopback address.
 func (c *HostAddressCache) reload() {
 	addresses, err := c.lookup()
-	if err != nil && c.addresses.Load() != nil {
+	if err != nil {
 		return
 	}
 	next := map[netip.Addr]bool{}
@@ -65,5 +70,7 @@ func (c *HostAddressCache) reload() {
 			next[address.Unmap()] = true
 		}
 	}
-	c.addresses.Store(&next)
+	if len(next) > 0 {
+		c.addresses.Store(&next)
+	}
 }
