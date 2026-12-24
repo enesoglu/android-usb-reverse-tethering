@@ -100,10 +100,11 @@ details{border-top:1px solid var(--line)}
 details:last-child{border-bottom:1px solid var(--line)}
 details>p{max-width:38em;padding-bottom:28px}
 .scroll{overflow-x:auto;padding-bottom:28px}
-table{width:100%;min-width:620px;border-collapse:collapse;font-size:16px}
+table{width:100%;min-width:700px;border-collapse:collapse;font-size:16px}
 caption{padding-bottom:10px;text-align:left}
 th,td{padding:13px 18px 13px 0;border-top:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}
 tbody th,thead th{font-weight:600}
+.rate{white-space:nowrap}
 
 .end>img{object-position:50% 60%}
 .end .words{top:clamp(56px,8vw,140px);width:auto}

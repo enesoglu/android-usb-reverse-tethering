@@ -73,7 +73,7 @@ if (!still) {
     app.classList.toggle('back', back);
     $('pc').setAttribute('aria-pressed', !back); $('phone').setAttribute('aria-pressed', back);
     $('msg').textContent = back ? 'This PC is using Pixel 8’s internet.' : 'Pixel 8 is using this PC’s internet.';
-    $('down').textContent = back ? '46.5' : '80.2'; $('up').textContent = back ? '12.1' : '9.7';
+    $('down').textContent = back ? '46.5' : '912'; $('up').textContent = back ? '12.1' : '905';
   };
   $('pc').onclick = () => set(false); $('phone').onclick = () => set(true);
 }
