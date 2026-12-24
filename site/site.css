@@ -1,8 +1,8 @@
-@font-face{font-family:Hanken;src:url(fonts/hanken-grotesk.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Onest;src:url(fonts/onest.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{--blue:#0b5cad;--night:#02205c;--ink:#10151d;--quiet:#586070;--line:#d9dde3;--soft:#f3f5f8;--side:clamp(20px,5vw,88px)}
 *{box-sizing:border-box;margin:0}
 html{-webkit-text-size-adjust:100%}
-body{background:#fff;color:var(--ink);font:400 clamp(17px,1.25vw,20px)/1.5 Hanken,system-ui,sans-serif;overflow-x:clip}
+body{background:#fff;color:var(--ink);font:400 clamp(17px,1.25vw,20px)/1.5 Onest,system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-weight:500;letter-spacing:-.045em;line-height:.98;text-wrap:balance}
 h2{font-size:clamp(40px,6.2vw,108px)}
 h3{font-size:clamp(21px,1.8vw,28px);font-weight:600;letter-spacing:-.015em;line-height:1.25}

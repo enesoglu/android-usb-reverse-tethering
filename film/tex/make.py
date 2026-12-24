@@ -2,7 +2,7 @@
 import subprocess,pathlib,os
 CHROME=os.environ.get("CHROME",r"C:\Program Files\Google\Chrome\Application\chrome.exe")
 here=pathlib.Path(__file__).resolve().parent
-css='''@font-face{font-family:H;src:url(../../site/fonts/hanken-grotesk.woff2);font-weight:100 900}
+css='''@font-face{font-family:H;src:url(../../site/fonts/onest.woff2);font-weight:100 900}
 *{box-sizing:border-box;margin:0}body{width:740px;height:1580px;font-family:H;color:#fff;overflow:hidden;padding:120px 44px 0}
 .cam{position:absolute;left:350px;top:34px;width:40px;height:40px;border-radius:50%;background:#000}
 .t{font-size:208px;font-weight:500;letter-spacing:-.05em;line-height:.9;text-align:center}.d{text-align:center;font-size:38px;margin-top:22px;opacity:.8}
@@ -29,6 +29,6 @@ for x,name,value,color in((264,'Download',912,'#0b5cad'),(453,'Upload',905,q)):
 art+=text(643,429,'Connected for',14,q)+text(643,459,'12 min',25,ink,600)
 for y,label in((485,'1000'),(532,'500'),(579,'0')):art+=f'<path d="M264 {y}H882" stroke="#dfe3e8"/>'+text(926,y+4,label,11,q,400,'end')
 art+=f'<polygon points="264,579 {line(down)} 882,579" fill="#0b5cad" opacity=".1"/><polyline points="{line(up)}" fill="none" stroke="{q}" stroke-width="2"/><polyline points="{line(down)}" fill="none" stroke="#0b5cad" stroke-width="2"/>'+text(264,598,'Last 30 seconds, Mbps',11.5,q)
-f=here/'laptop.html';f.write_text(f'<meta charset=utf-8><style>@font-face{{font-family:H;src:url(../../site/fonts/hanken-grotesk.woff2);font-weight:100 900}}body{{margin:0;background:url(laptop.png) 0 0/960px 640px}}svg{{display:block;font-family:H}}</style><svg width=960 height=640>{art}</svg>',encoding='utf-8')
+f=here/'laptop.html';f.write_text(f'<meta charset=utf-8><style>@font-face{{font-family:H;src:url(../../site/fonts/onest.woff2);font-weight:100 900}}body{{margin:0;background:url(laptop.png) 0 0/960px 640px}}svg{{display:block;font-family:H}}</style><svg width=960 height=640>{art}</svg>',encoding='utf-8')
 subprocess.run([CHROME,'--headless=new','--disable-gpu','--hide-scrollbars','--allow-file-access-from-files',f'--user-data-dir={here/"prof"}','--window-size=960,640',f'--screenshot={here/"laptop-new.png"}',f.as_uri()],capture_output=True,check=True)
 os.replace(here/'laptop-new.png',here/'laptop.png')
