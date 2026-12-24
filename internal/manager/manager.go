@@ -125,6 +125,7 @@ type Manager struct {
 	save               func(Config) error
 	ctx                context.Context
 	devices            []adb.Device
+	devicesListed      bool // Distinguishes no phones from no successful poll yet.
 	active             *session
 	state, message     string
 	suppressed         map[string]bool
@@ -207,6 +208,7 @@ func (m *Manager) poll(ctx context.Context) {
 		}
 	}
 	m.devices = devices
+	m.devicesListed = true
 	if len(devices) > 0 && m.message == msgConnectPhoneToBegin {
 		m.message = msgSelectUSBPhoneToConnect
 	}
@@ -496,10 +498,22 @@ func (m *Manager) Disconnect() {
 func (m *Manager) Forget(serial string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.phoneSwitching || m.isSharing(serial) {
-		return errors.New("exit phone sharing mode before forgetting the phone")
+	if m.phoneSwitching {
+		return errors.New("wait for the USB mode to finish switching")
+	}
+	if m.isSharing(serial) {
+		if !m.devicesListed {
+			return errors.New("wait for ADB to list connected phones before forgetting this phone")
+		}
+		// Any attached state counts: an offline or unauthorized phone can still be
+		// in tethering mode. Unplugging it resets the mode.
+		if slices.ContainsFunc(m.devices, func(d adb.Device) bool { return d.Serial == serial }) {
+			return errors.New("choose Use PC internet or unplug the phone before forgetting it")
+		}
 	}
 	next := m.config
+	next.PhoneShares = maps.Clone(m.config.PhoneShares)
+	delete(next.PhoneShares, serial)
 	next.Trusted = nil
 	for _, t := range m.config.Trusted {
 		if t.Serial != serial {
@@ -510,6 +524,7 @@ func (m *Manager) Forget(serial string) error {
 		return errors.New("could not update the protected pairing store")
 	}
 	m.config = next
+	delete(m.sharingMessages, serial)
 	if m.resumeSerial == serial {
 		m.resumeSerial = ""
 	}

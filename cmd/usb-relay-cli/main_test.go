@@ -57,6 +57,32 @@ func TestHelpGroupsFlagsByAction(t *testing.T) {
 	}
 }
 
+func TestRunUsageErrors(t *testing.T) {
+	tests := []struct {
+		name      string
+		args      []string
+		wantError string
+		wantUsage bool
+	}{
+		{"unknown action", []string{"unknown", "synthetic-serial"}, "choose devices, connect SERIAL, or forget SERIAL", true},
+		{"missing serial", []string{"connect"}, "choose devices, connect SERIAL, or forget SERIAL", true},
+		{"missing apk", []string{"-sha256", strings.Repeat("a", 64), "connect", "synthetic-serial"}, "connect requires -apk and -sha256 for the signed companion", false},
+		{"missing sha256", []string{"-apk", "synthetic.apk", "connect", "synthetic-serial"}, "connect requires -apk and -sha256 for the signed companion", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var diagnostic bytes.Buffer
+			err := run(t.Context(), tc.args, io.Discard, &diagnostic)
+			if err == nil || err.Error() != tc.wantError {
+				t.Fatalf("run() error = %v, want %q", err, tc.wantError)
+			}
+			if tc.wantUsage && !strings.Contains(diagnostic.String(), "Usage: usb-relay-cli [options] devices | connect SERIAL | forget SERIAL") {
+				t.Errorf("missing usage in diagnostic output: %q", diagnostic.String())
+			}
+		})
+	}
+}
+
 func TestCompanionChecksum(t *testing.T) {
 	dir := t.TempDir()
 	apk := filepath.Join(dir, "original.apk")

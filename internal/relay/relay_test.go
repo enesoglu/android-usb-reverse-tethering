@@ -26,6 +26,11 @@ import (
 
 func testClientVersion(t *testing.T, negotiate bool) (*stack.Stack, *Metrics) {
 	t.Helper()
+	return testClientPolicy(t, negotiate, Policy{LegacyLab: true})
+}
+
+func testClientPolicy(t *testing.T, negotiate bool, policy Policy) (*stack.Stack, *Metrics) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	host, phone := net.Pipe()
 	token := bytes.Repeat([]byte{42}, 32)
@@ -33,7 +38,7 @@ func testClientVersion(t *testing.T, negotiate bool) (*stack.Stack, *Metrics) {
 	ended := make(chan error, 1)
 	go func() {
 		if negotiate {
-			ended <- ServeWithPolicy(ctx, host, token, metrics, Policy{LegacyLab: true}, func() error { return nil })
+			ended <- ServeWithPolicy(ctx, host, token, metrics, policy, func() error { return nil })
 		} else {
 			ended <- Serve(ctx, host, token, metrics)
 		}
@@ -365,7 +370,10 @@ func TestBridgeClosesIdleFlow(t *testing.T) {
 	const limit = 150 * time.Millisecond
 	done := make(chan struct{})
 	start := time.Now()
-	go func() { bridge(context.Background(), left, right, true, limit); close(done) }()
+	go func() {
+		bridge(context.Background(), left, right, true, limit, &flowSlot{origin: time.Now()})
+		close(done)
+	}()
 	go phone.Write([]byte("query"))
 	reply := make([]byte, 16)
 	if n, err := internet.Read(reply); err != nil || string(reply[:n]) != "query" {

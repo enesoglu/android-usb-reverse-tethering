@@ -55,7 +55,7 @@ func main() {
 				case <-sessionCtx.Done():
 					return
 				case <-ticker.C:
-					json.NewEncoder(os.Stdout).Encode(map[string]any{"in_packets": metrics.InPackets.Load(), "out_packets": metrics.OutPackets.Load(), "in_bytes": metrics.InBytes.Load(), "out_bytes": metrics.OutBytes.Load(), "active_flows": metrics.ActiveFlows.Load(), "link_queue_rejections": metrics.QueueRejections.Load(), "flow_rejections": metrics.FlowRejections.Load(), "dial_failures": metrics.DialFailures.Load()})
+					json.NewEncoder(os.Stdout).Encode(map[string]any{"in_packets": metrics.InPackets.Load(), "out_packets": metrics.OutPackets.Load(), "in_bytes": metrics.InBytes.Load(), "out_bytes": metrics.OutBytes.Load(), "active_flows": metrics.ActiveFlows.Load(), "link_queue_rejections": metrics.QueueRejections.Load(), "flow_rejections": metrics.FlowRejections.Load(), "flow_evictions": metrics.FlowEvictions.Load(), "dial_failures": metrics.DialFailures.Load()})
 				}
 			}
 		}()

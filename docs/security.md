@@ -20,7 +20,7 @@ The PC can observe traffic that is not independently end-to-end encrypted. This 
 | Executable discovery | Absolute ADB paths only; rejected current-directory/PATH ErrDot and relative SDK candidates | Search-path hijack regression test |
 | Local management | Parent-owned stdio, no control network listener | Architecture and desktop lifecycle check |
 | Network destinations | Deny PC-local and link-local addresses, and private LAN by default | Destination policy tests; explicit diagnostic port allowlist |
-| Congestion | Bounded per-flow/global queue, stale UDP drop, flow cap, deadlines | Queue cap/fairness/staleness tests; sustained device load pending |
+| Congestion | Bounded per-flow/global queue, stale UDP drop, flow cap with longest-idle eviction, deadlines | Queue cap/fairness/staleness and full flow pool tests; sustained device load pending |
 | Cleanup/reconnect | Scoped mapping lease, cancellation, stop suppression, key mismatch lockout | Manager tests plus actual cable detach/reconnect and application restart passed |
 | Companion tampering | Embedded Windows hashes or an explicit CLI checksum verify the local APK. The installed APK hash is checked on every session, and changed APKs go through Android signature enforcement | Changed-file rejection, actual signed device update and exact-file comparison |
 | Startup | Opt-in HKCU sign-in command with quoted path, rollback | Temporary registry-value self-test |
@@ -29,7 +29,7 @@ No traffic content, destination addresses, raw ADB output, tokens or private key
 
 ## Operational limits
 
-The relay forwards IPv4 TCP and UDP. By default, the relay blocks RFC 1918 private ranges and RFC 6598 shared addresses (`100.64.0.0/10`, used by carrier NAT and Tailscale). This includes DNS resolvers in those ranges. If an upgrade leaves a shared-range resolver blocked, choose a public IPv4 resolver or explicitly enable LAN access and reconnect. The relay checks the PC address list when admitting new flows and refreshes it about once a second during a session. A failed refresh keeps the last successful list. The PC addresses on that list stay blocked with LAN access enabled. Resource limits reduce risk but do not make authenticated traffic incapable of exhausting CPU or bandwidth. UDP loss under congestion is expected and counted.
+The relay forwards IPv4 TCP and UDP. By default, the relay blocks RFC 1918 private ranges and RFC 6598 shared addresses (`100.64.0.0/10`, used by carrier NAT and Tailscale). This includes DNS resolvers in those ranges. If an upgrade leaves a shared-range resolver blocked, choose a public IPv4 resolver or explicitly enable LAN access and reconnect. The relay checks the PC address list when admitting new flows and refreshes it about once a second during a session. A failed refresh keeps the last successful list. The PC addresses on that list stay blocked with LAN access enabled. Until the first lookup succeeds, the relay refuses all new flows. Resource limits reduce risk but do not make authenticated traffic incapable of exhausting CPU or bandwidth. UDP loss under congestion is expected and counted.
 
 When the tunnel stops, Android may return to Wi-Fi/mobile unless the user enables its OS Always-on/Block-without-VPN policy. Lockdown behavior, reboot/screen-off recovery and OEM background restrictions must be tested on the real phone before claiming strict fallback protection. Turning a preference on in the desktop cannot silently grant Android's VPN permission.
 

@@ -17,7 +17,16 @@ $text.Text='Keep an independent recovery backup. Save the encrypted keystore som
 $text.TextWrapping='Wrap';$text.Margin='0,0,0,18';$panel.Children.Add($text)|Out-Null
 $copy=New-Object Windows.Controls.Button
 $copy.Content='Copy signing password to clipboard';$copy.Margin='0,0,0,12'
-$copy.Add_Click({[Windows.Clipboard]::SetText($password);$status.Text='Password copied. Save it in your password manager before closing; this window clears its own clipboard value on close.'})
+$copy.Add_Click({
+ $data=New-Object Windows.DataObject
+ $data.SetText($password)
+ # Keep the password out of clipboard history and cloud sync. The first format accepts any data; the others need a DWORD of 0.
+ foreach($format in @('ExcludeClipboardContentFromMonitorProcessing','CanIncludeInClipboardHistory','CanUploadToCloudClipboard')) {
+  $data.SetData($format,(New-Object IO.MemoryStream(,[BitConverter]::GetBytes([int]0))))
+ }
+ [Windows.Clipboard]::SetDataObject($data,$true)
+ $status.Text='Password copied. Save it in your password manager before closing; this window clears its own clipboard value on close.'
+})
 $panel.Children.Add($copy)|Out-Null
 $save=New-Object Windows.Controls.Button
 $save.Content='Save a backup of the encrypted keystore';$save.Margin='0,0,0,12'

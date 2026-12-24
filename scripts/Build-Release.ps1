@@ -43,7 +43,13 @@ try {
   $bytes=[IO.File]::ReadAllBytes((Join-Path $signing 'password.dpapi'))
   $env:USB_RELAY_SIGNING_PASSWORD=[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect($bytes,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))
  }
- & "$root\build-android.ps1" -PublicRelease -Sdk $Sdk -Jdk $Jdk
+ try {
+  & "$root\build-android.ps1" -PublicRelease -Sdk $Sdk -Jdk $Jdk
+ } finally {
+  # Only the Android build signs. Later tools must not inherit the key path or password.
+  $env:USB_RELAY_KEYSTORE=$null
+  $env:USB_RELAY_SIGNING_PASSWORD=$null
+ }
  if ($LASTEXITCODE -ne 0) { throw 'Public Android build failed' }
  $apk=Join-Path $root 'build\public\usb-transfer-lab.apk'
  $certText=Get-Content -Raw packaging\android-signing-certificate.pem
