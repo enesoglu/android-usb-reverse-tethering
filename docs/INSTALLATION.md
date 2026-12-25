@@ -14,6 +14,7 @@ There are three important approvals: installing this Windows app, authorizing yo
 
 Open the newest public alpha on [GitHub Releases](https://github.com/enesoglu/android-usb-reverse-tethering/releases) and use the guide included in that package for version-specific instructions.
 
+- **winget**: run `winget install --id Enesoglu.USBRelay -e` in Windows Terminal. It downloads and installs the same Setup.exe. The winget version can lag behind GitHub Releases while Microsoft reviews an update.
 - **Setup.exe**: recommended for normal use. Installs for your Windows account and adds a Start menu shortcut.
 - **Portable.zip**: extract the entire ZIP to a permanent folder, then open `UsbRelay.exe`. Do not run the app inside the ZIP and do not move it after enabling startup.
 - **Android.apk**: optional advanced download. Normal setup installs the bundled companion automatically; you do not need to download an APK on the phone.
@@ -24,6 +25,8 @@ Both Windows packages include the .NET runtime. No separate .NET, Python, Java, 
 The first releases are not Windows code-signed. If Windows warns about an unknown publisher, verify the GitHub account/repository and the release's SHA-256 checksums before deciding whether to continue. If an antivirus or administrator policy blocks execution, stop and review it; do not disable your protections.
 
 ## 2. Install or extract on the computer
+
+If you used winget, open **USB Relay** from the Start menu and continue with the next section.
 
 For Setup.exe, follow the English setup screens. The default location is your private Programs folder under Local AppData. Administrator rights are not needed for this app. A desktop shortcut is optional. Launch USB Relay at the end.
 
@@ -104,7 +107,7 @@ USB throughput depends on the negotiated link, ADB, the phone and the workload. 
 
 ## Updates and uninstalling
 
-Download a newer release from the same repository, exit USB Relay from the tray, and run the new installer. Keep the portable folder together when replacing a portable version. The Windows app updates its bundled phone companion during connection. Release APKs use a stable project signing key; modified/development builds use separate keys.
+Download a newer release from the same repository, exit USB Relay from the tray, and run the new installer. If you use winget, run `winget upgrade --id Enesoglu.USBRelay -e` instead. Keep the portable folder together when replacing a portable version. The Windows app updates its bundled phone companion during connection. Release APKs use a stable project signing key; modified/development builds use separate keys.
 
 To uninstall Windows, first choose tray **Exit**, then use **Settings → Apps → Installed apps → USB Relay → Uninstall**. The installer removes its own program files and its matching startup entry. Encrypted identity/pairing data is kept under `%LOCALAPPDATA%/UsbRelay` so a reinstall can preserve trust. A portable copy is removed by deleting its extracted folder after Exit; disable its startup option first.
 

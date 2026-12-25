@@ -20,7 +20,7 @@ USB Relay is a free, open-source **reverse tethering** app: use your computer's 
 
 | Computer | Release asset | Setup |
 | --- | --- | --- |
-| Windows x64 | **Setup.exe** or **Portable.zip** | [Windows guide](docs/INSTALLATION.md) |
+| Windows x64 | **winget**, **Setup.exe** or **Portable.zip** | [Windows guide](docs/INSTALLATION.md) |
 | Linux x86-64 or ARM64 | **linux-x64-cli.tar.gz** or **linux-arm64-cli.tar.gz** | [Terminal guide](docs/INSTALLATION-CLI.md) |
 | macOS Intel or Apple silicon | **macos-x64-cli.tar.gz** or **macos-arm64-cli.tar.gz** | [Terminal guide](docs/INSTALLATION-CLI.md) |
 
@@ -28,8 +28,16 @@ Get the package and its checksum file from [GitHub Releases](https://github.com/
 
 ## Download and connect on Windows
 
+Install with [winget](https://learn.microsoft.com/windows/package-manager/winget/), then continue from step 2:
+
+```powershell
+winget install --id Enesoglu.USBRelay -e
+```
+
+The winget version can lag behind GitHub Releases while Microsoft reviews an update. To download the installer yourself:
+
 1. Open [Releases](https://github.com/enesoglu/android-usb-reverse-tethering/releases) and download the **Windows x64 Setup.exe**. Use the portable ZIP if you prefer not to install.
-2. Run setup, then open **USB Relay**. The Windows runtime is included; you do not need Android Studio, Java, Python, Go, or a separate .NET installation.
+2. Run setup if you downloaded it, then open **USB Relay** from the Start menu. The Windows runtime is included; you do not need Android Studio, Java, Python, Go, or a separate .NET installation.
 3. Follow **Setup help** to obtain Google platform tools or select an existing `adb.exe`.
 4. On the phone, enable **Developer options → USB debugging**, connect the cable, unlock it, and approve your computer. See [how to use USB debugging safely](#usb-debugging-safety).
 5. Select the phone on Windows and click **Trust & connect**. The Windows app installs the Android companion automatically.
@@ -158,7 +166,7 @@ The [reverse-tethering engineering guide](docs/reverse-tethering-engineering.md)
 
 1. Improve single-connection download speed and measure sustained upload and other phones.
 2. Expand screen-off, long-duration, QUIC, Windows, and Android device testing.
-3. Add trusted Windows code signing and package-manager distribution after the installer stabilizes.
+3. Add trusted Windows code signing.
 4. Evaluate AOA/WinUSB or a virtual-adapter transport through measurements, not assumed speed guarantees.
 5. Improve multi-device USB selection and evaluate IPv6/ICMP with matching security tests.
 
