@@ -122,6 +122,10 @@ func (p *pendingPeer) Read(data []byte) (int, error) {
 
 var errPhoneStartupTimeout = errors.New(msgPhoneStartupTimeout)
 
+// errDuplicateSerial reports a serial that ADB lists on several transports,
+// which cannot be traced to one phone.
+var errDuplicateSerial = errors.New("more than one ADB transport has that serial; disconnect the duplicate")
+
 type Manager struct {
 	mu                 sync.Mutex
 	backend            Backend
@@ -198,11 +202,21 @@ func (m *Manager) poll(ctx context.Context) {
 		}
 		return
 	}
+	// A serial that ADB lists on several transports may belong to several
+	// phones. It is ambiguous: no transport change is derived from it and it
+	// stays disconnected until ADB reports it on one transport again. Diffing
+	// also skips a serial that was duplicated in the previous poll, whose
+	// remembered transport is only whichever ADB listed last.
+	ambiguous := duplicateSerials(m.devices, devices)
+	duplicated := duplicateSerials(devices)
 	previous := map[string]string{}
 	for _, d := range m.devices {
 		previous[d.Serial] = d.Transport
 	}
 	for _, d := range devices {
+		if ambiguous[d.Serial] {
+			continue
+		}
 		if prior, ok := previous[d.Serial]; ok && prior != d.Transport {
 			if !m.phoneSwitching {
 				delete(m.sharingMessages, d.Serial)
@@ -210,9 +224,6 @@ func (m *Manager) poll(ctx context.Context) {
 			delete(m.phoneTraffic, d.Serial)
 			delete(m.suppressed, d.Serial)
 			delete(m.retry, d.Serial)
-			if m.active != nil && m.active.device.Serial == d.Serial {
-				m.active.cancel()
-			}
 		}
 	}
 	m.devices = devices
@@ -224,6 +235,9 @@ func (m *Manager) poll(ctx context.Context) {
 	ready := map[string]bool{}
 	for _, d := range devices {
 		present[d.Serial] = true
+		if duplicated[d.Serial] {
+			continue // A serial on several transports is ready for nothing.
+		}
 		ready[d.Serial] = d.State == "device"
 	}
 	for id := range m.suppressed {
@@ -236,7 +250,13 @@ func (m *Manager) poll(ctx context.Context) {
 	m.reconcilePhoneSharing(ctx, ready)
 	m.samplePhoneTraffic(ctx, ready)
 	if m.active != nil {
-		if !ready[m.active.device.Serial] {
+		// The session owns one exact transport. A twin transport with the
+		// same serial must not look like its phone leaving, and only its own
+		// transport disappearing or leaving the "device" state ends it.
+		alive := slices.ContainsFunc(devices, func(d adb.Device) bool {
+			return d.Serial == m.active.device.Serial && d.Transport == m.active.device.Transport && d.State == "device"
+		})
+		if !alive {
 			m.active.cancel()
 			m.state = "reconnecting"
 			m.message = msgUSBDisconnectedWaiting
@@ -251,7 +271,7 @@ func (m *Manager) poll(ctx context.Context) {
 		return
 	}
 	for _, d := range devices {
-		if m.isSharing(d.Serial) || (ready[m.resumeSerial] && d.Serial != m.resumeSerial) {
+		if duplicated[d.Serial] || m.isSharing(d.Serial) || (ready[m.resumeSerial] && d.Serial != m.resumeSerial) {
 			continue
 		}
 		if (m.config.Settings.AutoConnect || m.resumeSerial == d.Serial) && d.State == "device" && !m.suppressed[d.Serial] && m.trust(d.Serial).Pin != "" && !time.Now().Before(m.retry[d.Serial]) {
@@ -264,6 +284,26 @@ func (m *Manager) poll(ctx context.Context) {
 		m.state = "disconnected"
 		m.message = msgWaitingForTrustedPhone
 	}
+}
+
+// duplicateSerials returns the serials that any one of the lists reports on
+// more than one transport. ADB listing a serial twice means the phone behind
+// it cannot be identified, so the manager neither connects that serial nor
+// derives a transport change from it until ADB reports it once again.
+func duplicateSerials(lists ...[]adb.Device) map[string]bool {
+	duplicates := map[string]bool{}
+	for _, list := range lists {
+		counts := map[string]int{}
+		for _, d := range list {
+			counts[d.Serial]++
+		}
+		for serial, count := range counts {
+			if count > 1 {
+				duplicates[serial] = true
+			}
+		}
+	}
+	return duplicates
 }
 func (m *Manager) trust(serial string) Trusted {
 	for _, t := range m.config.Trusted {
@@ -287,6 +327,9 @@ func (m *Manager) Connect(serial string, remember bool) error {
 	}
 	if m.active != nil {
 		return errors.New("disconnect the active phone first")
+	}
+	if duplicateSerials(m.devices)[serial] {
+		return errDuplicateSerial
 	}
 	for _, d := range m.devices {
 		if d.Serial == serial {
@@ -556,8 +599,11 @@ func (m *Manager) SetSettings(settings Settings) error {
 		}
 	}
 
+	// The relay decides per destination and port, so a DNS setting is usable
+	// exactly where the relay would forward the phone's DNS traffic to it.
 	address, err := netip.ParseAddr(settings.DNS)
-	if err != nil || !address.Is4() || address.IsLoopback() || address.IsUnspecified() || address.IsMulticast() || address.IsLinkLocalUnicast() || (!settings.AllowLAN && relay.IsPrivate(address)) {
+	policy := relay.Policy{AllowLAN: settings.AllowLAN}
+	if err != nil || !address.Is4() || !policy.AllowsDNS(address) {
 		return errors.New("enter an allowed IPv4 DNS server")
 	}
 	m.mu.Lock()

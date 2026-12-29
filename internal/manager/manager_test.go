@@ -267,6 +267,99 @@ func TestManualStopStaysStoppedUntilReattach(t *testing.T) {
 	m.poll(ctx)
 	waitFor(t, func() bool { return f.count() == 2 && m.Snapshot().State == "connected" })
 }
+func TestDuplicateTransportsNeverConnectUntilADBReportsOne(t *testing.T) {
+	m, f, ctx := fixture(t, true)
+	phone := adb.Device{Serial: "synthetic-phone", Model: "Synthetic Android", State: "device", Transport: "1"}
+	twin := phone
+	twin.Transport = "2"
+	// The same two-transport list repeats poll after poll; it must not look
+	// like a re-enumeration that keeps cancelling the session.
+	f.set(phone, twin)
+	m.poll(ctx)
+	m.poll(ctx)
+	m.poll(ctx)
+	if f.count() != 0 {
+		t.Fatal("ambiguous serial was connected automatically")
+	}
+	if err := m.Connect("synthetic-phone", true); !errors.Is(err, errDuplicateSerial) {
+		t.Fatalf("connect error = %v, want a duplicate-serial refusal", err)
+	}
+	if f.count() != 0 {
+		t.Fatal("ambiguous serial was connected by hand")
+	}
+	// ADB reporting the serial on a single transport again resolves the ambiguity.
+	f.set(adb.Device{Serial: "synthetic-phone", Model: "Synthetic Android", State: "device", Transport: "3"})
+	m.poll(ctx)
+	m.poll(ctx)
+	waitFor(t, func() bool { return m.Snapshot().State == "connected" })
+	if f.count() != 1 {
+		t.Fatal("resolved serial did not reconnect")
+	}
+}
+func TestDuplicateThatResolvesAutoConnectsOnTheSamePoll(t *testing.T) {
+	m, f, ctx := fixture(t, true)
+	phone := adb.Device{Serial: "synthetic-phone", Model: "Synthetic Android", State: "device", Transport: "1"}
+	twin := phone
+	twin.Transport = "2"
+	f.set(phone, twin)
+	m.poll(ctx)
+	if m.Snapshot().Serial != "" {
+		t.Fatal("ambiguous serial was connected automatically")
+	}
+	f.set(adb.Device{Serial: "synthetic-phone", Model: "Synthetic Android", State: "device", Transport: "3"})
+	m.poll(ctx)
+	if m.Snapshot().Serial != "synthetic-phone" {
+		t.Fatal("the poll that resolved the ambiguity did not connect the phone")
+	}
+}
+func TestAmbiguousResumePhoneDoesNotBlockOtherTrustedPhones(t *testing.T) {
+	m, f, ctx := fixture(t, true)
+	m.config.Trusted = append(m.config.Trusted, Trusted{Serial: "other-phone", Pin: f.phone.Pin})
+	phone := adb.Device{Serial: "synthetic-phone", Model: "Synthetic Android", State: "device", Transport: "1"}
+	twin := phone
+	twin.Transport = "2"
+	f.set(phone, twin, adb.Device{Serial: "other-phone", Model: "Other Android", State: "device", Transport: "3"})
+	m.resumeSerial = "synthetic-phone"
+	m.resumeUntil = time.Now().Add(30 * time.Second)
+	m.poll(ctx)
+	if m.Snapshot().Serial != "other-phone" {
+		t.Fatal("ambiguous resume phone kept blocking another trusted phone")
+	}
+}
+func TestSessionEndsWithItsTransportBehindADuplicate(t *testing.T) {
+	m, f, ctx := fixture(t, true)
+	m.poll(ctx)
+	waitFor(t, func() bool { return m.Snapshot().State == "connected" })
+	phone := adb.Device{Serial: "synthetic-phone", Model: "Synthetic Android", State: "device", Transport: "1"}
+	twin := phone
+	twin.Transport = "2"
+	f.set(phone, twin)
+	m.poll(ctx)
+	if m.Snapshot().Serial != "synthetic-phone" {
+		t.Fatal("a duplicate transport cancelled the live session")
+	}
+	f.set(twin) // The transport the session owns is unplugged.
+	m.poll(ctx)
+	waitFor(t, func() bool { return m.Snapshot().Serial == "" })
+	// The serial is unambiguous again, so the phone reconnects.
+	time.Sleep(1100 * time.Millisecond)
+	m.poll(ctx)
+	waitFor(t, func() bool { return m.Snapshot().State == "connected" })
+}
+func TestStaleTwinTransportDoesNotEndTheLiveSession(t *testing.T) {
+	m, f, ctx := fixture(t, true)
+	m.poll(ctx)
+	waitFor(t, func() bool { return m.Snapshot().State == "connected" })
+	live := adb.Device{Serial: "synthetic-phone", Model: "Synthetic Android", State: "device", Transport: "1"}
+	stale := live
+	stale.Transport = "2"
+	stale.State = "offline"
+	f.set(live, stale) // ADB lists the dead twin after the live transport.
+	m.poll(ctx)
+	if s := m.Snapshot(); s.Serial != "synthetic-phone" || s.State != "connected" {
+		t.Fatalf("stale twin ended the session: state=%s serial=%s", s.State, s.Serial)
+	}
+}
 func TestPhoneDisconnectSuppressesReconnect(t *testing.T) {
 	m, f, ctx := fixture(t, true)
 	m.poll(ctx)
@@ -319,6 +412,18 @@ func TestSharedAddressDNSNeedsLAN(t *testing.T) {
 	next.AllowLAN = true
 	if err := m.SetSettings(next); err != nil {
 		t.Fatalf("DNS in 100.64.0.0/10 refused with Allow LAN: %v", err)
+	}
+}
+func TestReservedDNSAddressIsRefusedEvenWithLAN(t *testing.T) {
+	m, _, _ := fixture(t, false)
+	before := m.Snapshot().Settings
+	next := before
+	next.DNS, next.AllowLAN = "10.0.2.2", true
+	if m.SetSettings(next) == nil {
+		t.Fatal("DNS address reserved for diagnostic ports was accepted with Allow LAN")
+	}
+	if m.Snapshot().Settings != before {
+		t.Fatal("refused DNS setting replaced the saved resolver")
 	}
 }
 func TestFailedSettingsSavePreservesConfiguration(t *testing.T) {

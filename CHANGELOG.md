@@ -20,6 +20,8 @@
 - On Android, speed up downloads that use few connections while the phone has no Wi-Fi or mobile network. Android then gives apps small receive buffers, which limited each connection to a fraction of the USB speed.
 - Remove the ADB port mapping as soon as the phone is verified, so other phone apps cannot use it to reach the PC during a session. Failed removals are retried, and an interrupted connection attempt no longer leaves its mapping behind.
 - On Windows, show live speed and the traffic chart while the computer uses the phone's internet. The numbers cover the phone's USB network adapter, so they stay near zero if Windows prefers another connection.
+- Stay disconnected while ADB lists one phone serial on several transports, for example a phone reachable over USB and network ADB at the same time. The Windows relay used to start the first transport and then cancel the session on every device refresh; such a serial is now refused for manual and automatic connection until ADB lists it on one transport.
+- Refuse a DNS server the relay would always block, such as `10.0.2.2`, which is reserved for diagnostic ports, even with LAN access on. The setting used to be saved while the phone's DNS traffic to it was refused, so no name resolved; the previous resolver stays saved.
 
 ## 0.5.0-alpha.6
 

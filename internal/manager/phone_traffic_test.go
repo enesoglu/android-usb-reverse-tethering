@@ -95,6 +95,27 @@ func TestPhoneTrafficRestartsWhenCountersReset(t *testing.T) {
 	}
 }
 
+func TestAmbiguousSharingPhoneIsNotSampled(t *testing.T) {
+	m, f, ctx := sharingFixture(t)
+	f.traffic(5_000_000, 1_000_000, nil)
+	m.poll(ctx)
+	ageSample(m, 2*time.Second)
+	f.traffic(7_500_000, 1_250_000, nil)
+	m.poll(ctx)
+	phone := adb.Device{Serial: "synthetic-phone", State: "device", Transport: "1"}
+	twin := phone
+	twin.Transport = "2"
+	f.set(phone, twin)
+	f.traffic(10_000_000, 1_500_000, nil)
+	m.poll(ctx)
+	// A serial ADB lists twice used to be sampled twice per poll, with the
+	// second pass reporting the same bytes as a fresh rate. A serial that
+	// cannot be traced to one phone is not sampled at all.
+	if got := trafficOf(m); got != nil {
+		t.Fatalf("sampled a serial listed on two transports: %+v", got)
+	}
+}
+
 func TestPhoneTrafficRestartsAfterReplug(t *testing.T) {
 	m, f, ctx := sharingFixture(t)
 	m.poll(ctx)

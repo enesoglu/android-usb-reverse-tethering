@@ -25,6 +25,10 @@ func TestDestinationPolicy(t *testing.T) {
 	if !p.allow(netip.MustParseAddr("10.0.2.2"), 12345) || p.allow(netip.MustParseAddr("10.0.2.2"), 12346) {
 		t.Error("diagnostic access escaped port allowlist")
 	}
+	dns := Policy{AllowLAN: true}
+	if dns.AllowsDNS(netip.MustParseAddr("10.0.2.2")) || dns.AllowsDNS(netip.MustParseAddr("255.255.255.255")) || dns.AllowsDNS(netip.Addr{}) || !dns.AllowsDNS(netip.MustParseAddr("1.1.1.1")) {
+		t.Error("DNS validation did not follow the relay's destination rules")
+	}
 }
 
 func TestPolicyBlocksHostAddressesWithLAN(t *testing.T) {

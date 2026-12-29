@@ -47,6 +47,9 @@ func (p Policy) allow(address netip.Addr, port uint16) bool {
 	if p.LegacyLab {
 		return true
 	}
+	if !address.IsValid() {
+		return false // An invalid address is never a relay destination.
+	}
 	address = address.Unmap()
 	if address == emulatorHost || (p.IPv6 && address == emulatorHost6) {
 		return p.DiagnosticPorts[port]
@@ -66,6 +69,13 @@ func (p Policy) allow(address netip.Addr, port uint16) bool {
 		}
 	}
 	return !IsPrivate(address) || p.AllowLAN
+}
+
+// AllowsDNS reports whether the relay would forward the phone's DNS traffic to
+// address. The phone contacts its resolver on TCP and UDP port 53, so the
+// relay's destination rules for that port decide whether the setting works.
+func (p Policy) AllowsDNS(address netip.Addr) bool {
+	return p.allow(address, 53)
 }
 
 // isInternetIPv6 reports ordinary public IPv6 addresses. It is an allowlist, so
