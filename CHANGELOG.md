@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On Linux, `usb-relay-cli devices` shows phones that ADB reports as `no permissions` and prints a USB permissions hint instead of omitting them.
 - On Linux and macOS, run `usb-relay-cli -version` to see the CLI version without ADB or a connected phone. Plain Go builds report `development`.
 - List previously paired phones in the Linux and macOS terminal app with `usb-relay-cli paired`, even when no phone is connected.
 - Optionally reach IPv6-only sites and services from the phone when the computer has a public IPv6 connection. Turn on **Allow IPv6** in the Windows settings or add `-ipv6` in the terminal app. It is off by default, which keeps the phone's VPN IPv4-only. Android still prefers IPv4 for hosts that support both, though an app can make its own choice. Local devices with public IPv6 addresses stay blocked unless LAN access is on.

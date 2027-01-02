@@ -82,8 +82,15 @@ func run(ctx context.Context, args []string, output, diagnostic io.Writer) error
 		if len(devices) == 0 {
 			fmt.Fprintln(output, "No ADB devices found. Connect the phone by USB and approve USB debugging.")
 		}
+		permissionDenied := false
 		for _, device := range devices {
 			fmt.Fprintf(output, "%q\t%s\t%q\n", device.Serial, device.State, device.Model)
+			if device.State == "no permissions" {
+				permissionDenied = true
+			}
+		}
+		if permissionDenied {
+			fmt.Fprintln(diagnostic, "Check Linux USB permissions (udev rules and group membership), then reconnect the phone.")
 		}
 		return nil
 	}

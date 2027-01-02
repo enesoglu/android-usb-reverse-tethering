@@ -163,10 +163,19 @@ func ParseDevices(output string) []Device {
 		if len(f) < 2 || f[0] == "List" {
 			continue
 		}
-		if f[1] != "device" && f[1] != "unauthorized" && f[1] != "offline" {
+		state := f[1]
+		switch state {
+		case "device", "unauthorized", "offline":
+		case "no":
+			// Linux adb can append punctuation and a udev explanation to this two-word state.
+			if len(f) < 3 || strings.TrimRight(f[2], ";:,.") != "permissions" {
+				continue
+			}
+			state = "no permissions"
+		default:
 			continue
 		}
-		d := Device{Serial: f[0], Model: "Android phone", State: f[1]}
+		d := Device{Serial: f[0], Model: "Android phone", State: state}
 		for _, field := range f[2:] {
 			if strings.HasPrefix(field, "transport_id:") {
 				d.Transport = strings.TrimPrefix(field, "transport_id:")

@@ -53,6 +53,8 @@ func TestListKeepsOnlyReportedDeviceStates(t *testing.T) {
 			"synthetic-three offline transport_id:9\n" +
 			"synthetic-four recovery transport_id:10\n" +
 			"synthetic-five no permissions (user in plugdev group) transport_id:11\n" +
+			"synthetic-six no permissions; see Android USB setup\n" +
+			"synthetic-seven no permissionservice transport_id:12\n" +
 			"\n"},
 	})
 	client := &Client{Path: NewExePath(fake.path)}
@@ -60,14 +62,18 @@ func TestListKeepsOnlyReportedDeviceStates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list devices: %v", err)
 	}
-	if len(devices) != 3 {
-		t.Fatalf("parsed %d devices, want 3: %#v", len(devices), devices)
+	if len(devices) != 5 {
+		t.Fatalf("parsed %d devices, want 5: %#v", len(devices), devices)
 	}
 	if devices[0].Serial != "synthetic-one" || devices[0].Model != "Synthetic Phone" || devices[0].Transport != "7" || devices[0].State != "device" {
 		t.Fatalf("first device = %#v", devices[0])
 	}
 	if devices[1].State != "unauthorized" || devices[2].State != "offline" {
 		t.Fatalf("authorization state was dropped: %#v", devices)
+	}
+	if devices[3].Serial != "synthetic-five" || devices[3].State != "no permissions" || devices[3].Transport != "11" ||
+		devices[4].Serial != "synthetic-six" || devices[4].State != "no permissions" {
+		t.Fatalf("unexpected permission-denied entries: %#v", devices[3:])
 	}
 	calls := fake.calls(t)
 	if len(calls) != 1 || !slices.Equal(calls[0].Args, []string{"devices", "-l"}) {

@@ -258,6 +258,40 @@ func (out cancelOnApproval) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
+func TestDevicesUSBPermissions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "adb")
+	script := `#!/bin/sh
+[ "$*" = "devices -l" ] || exit 1
+printf 'List of devices attached\n%s' "$USB_RELAY_TEST_ADB_OUTPUT"
+`
+	if err := os.WriteFile(path, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name, rows, want string
+		hint             bool
+	}{
+		{"denied and ready", "synthetic-one no permissions; see USB setup\nsynthetic-two device model:Ready_Phone transport_id:4\nsynthetic-three no permissions (user in plugdev group)\n", "\"synthetic-one\"\tno permissions\t\"Android phone\"\n\"synthetic-two\"\tdevice\t\"Ready Phone\"\n\"synthetic-three\"\tno permissions\t\"Android phone\"\n", true},
+		{"unknown only", "synthetic recovery transport_id:1\n", "No ADB devices found. Connect the phone by USB and approve USB debugging.\n", false},
+		{"none", "", "No ADB devices found. Connect the phone by USB and approve USB debugging.\n", false},
+		{"unauthorized", "synthetic unauthorized\n", "\"synthetic\"\tunauthorized\t\"Android phone\"\n", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("USB_RELAY_TEST_ADB_OUTPUT", tt.rows)
+			var out, diag bytes.Buffer
+			if err := run(t.Context(), []string{"-adb", path, "devices"}, &out, &diag); err != nil {
+				t.Fatal(err)
+			}
+			if out.String() != tt.want {
+				t.Fatalf("devices output = %q, want %q", out.String(), tt.want)
+			}
+			if n := strings.Count(diag.String(), "USB permissions"); (tt.hint && n != 1) || (!tt.hint && diag.Len() != 0) {
+				t.Fatalf("unexpected permissions diagnostic %q", diag.String())
+			}
+		})
+	}
+}
+
 func TestForegroundConnectionReleasesADBMapping(t *testing.T) {
 	dir := t.TempDir()
 	log := filepath.Join(dir, "adb.log")

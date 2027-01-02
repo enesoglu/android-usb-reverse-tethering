@@ -52,6 +52,28 @@ In an unreleased build, `./usb-relay-cli paired` lists each saved serial, model,
 
 To remove a saved pairing, stop the connection and run `./usb-relay-cli forget SERIAL`. If the phone's key changes, verify the phone before forgetting it. Add `-adb /absolute/path/to/adb` before the command to select an SDK installation directly. Add `-ipv6` before the command to reach IPv6-only sites and services when the computer has a public IPv6 connection. IPv6 stays off without it. The CLI uses the default DNS and private-network policy. See the [security model](https://github.com/enesoglu/android-usb-reverse-tethering/blob/main/docs/security.md#operational-limits) for which destinations are blocked.
 
+### Linux: when the phone is missing or unavailable
+
+Run these as your normal user:
+
+```sh
+lsusb
+adb devices -l
+```
+
+- **No phone in `lsusb`:** unplug and reconnect the phone. Try a known data cable and another USB port.
+- **`unauthorized`:** unlock the phone and approve the USB debugging prompt for this computer.
+- **`no permissions`:** Linux sees the phone, but your user cannot access its USB device. On Ubuntu, check your groups with `id -nG` and follow the [Android USB setup guide](https://developer.android.com/studio/run/device.html#set-up) for the `plugdev` group and the [Android udev rules package](https://packages.ubuntu.com/noble/android-sdk-platform-tools-common). If you changed group membership, log out and back in. Other distributions may package the rules differently. Development builds of `usb-relay-cli devices` show this state too; older builds may omit the phone.
+
+After fixing permissions, reconnect the phone. When you can interrupt other ADB sessions, restart ADB as the same user and check again:
+
+```sh
+adb kill-server
+adb devices -l
+```
+
+Do not run ADB as root. Only a phone listed as `device` is ready to connect.
+
 ## Build from source
 
 Install the Go version in `go.mod` and run `go build -o build/usb-relay-cli ./cmd/usb-relay-cli`. Use the matching signed APK and the SHA-256 listed for that APK in the release checksum file. For a development APK, pass `-dev -apk /path/to/development.apk -sha256 CHECKSUM` before `connect SERIAL`. Development builds require explicit APK and checksum flags.
