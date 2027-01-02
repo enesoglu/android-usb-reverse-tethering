@@ -249,6 +249,64 @@ func TestCompanionChecksum(t *testing.T) {
 	}
 }
 
+func TestCompanionStagingRejections(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		size      int64
+		directory bool
+		checksum  string
+		wantError string
+	}{
+		{"short checksum", 1, false, strings.Repeat("0", 62), "expected a 64-character APK SHA-256"},
+		{"non-hex checksum", 1, false, strings.Repeat("x", 64), "expected a 64-character APK SHA-256"},
+		{"empty APK", 0, false, "", "companion APK failed size or SHA-256 verification"},
+		{"directory", 0, true, strings.Repeat("0", 64), "the companion APK must be a regular file"},
+		{"oversized APK", 64*1024*1024 + 1, false, "", "companion APK failed size or SHA-256 verification"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			source := filepath.Join(dir, "original.apk")
+			checksum := tc.checksum
+			if tc.directory {
+				if err := os.Mkdir(source, 0700); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				apk, err := os.Create(source)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer apk.Close()
+				// Truncate extends the fixture with sparse zero bytes, including
+				// the byte beyond the allowed limit in the oversized case.
+				if err := apk.Truncate(tc.size); err != nil {
+					t.Fatal(err)
+				}
+				if checksum == "" {
+					// Supply the correct hash even for invalid sizes so a hash
+					// mismatch cannot make the empty/oversized cases pass.
+					hash := sha256.New()
+					if _, err := io.Copy(hash, apk); err != nil {
+						t.Fatal(err)
+					}
+					checksum = fmt.Sprintf("%x", hash.Sum(nil))
+				}
+				if err := apk.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			staged, err := stageCompanion(dir, source, checksum)
+			if err == nil || err.Error() != tc.wantError || staged != "" {
+				t.Fatalf("stageCompanion = %q, %v; want no staged path and %q", staged, err, tc.wantError)
+			}
+			files, err := filepath.Glob(filepath.Join(dir, "companion-*.apk"))
+			if err != nil || len(files) != 0 {
+				t.Fatalf("unexpected staged files after rejection: %v, %v", files, err)
+			}
+		})
+	}
+}
+
 type cancelOnApproval struct{ cancel context.CancelFunc }
 
 func (out cancelOnApproval) Write(data []byte) (int, error) {
