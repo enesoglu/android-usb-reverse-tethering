@@ -46,7 +46,11 @@ APK_SHA256=$(awk '$2 == "usb-transfer-lab.apk" {print $1}' SHA256SUMS.txt)
 
 On Android, open **USB Relay**, tap **Connect** if prompted and approve the system VPN request. Press Ctrl+C in the terminal to disconnect and release the USB mapping. If Android force-stops the companion, open it and run the connect command again.
 
-Use `-remember` to save the phone's authenticated identity and enable reconnection while the process is running. Omit it for a one-time pairing. To remove a saved pairing, stop the connection and run `./usb-relay-cli forget SERIAL`. If the phone's key changes, verify the phone before forgetting it. Add `-adb /absolute/path/to/adb` before the command to select an SDK installation directly. Add `-ipv6` before the command to reach IPv6-only sites and services when the computer has a public IPv6 connection. IPv6 stays off without it. The CLI uses the default DNS and private-network policy. See the [security model](https://github.com/enesoglu/android-usb-reverse-tethering/blob/main/docs/security.md#operational-limits) for which destinations are blocked.
+Use `-remember` to save the phone's authenticated identity and enable reconnection while the process is running. Omit it for a one-time pairing.
+
+In an unreleased build, `./usb-relay-cli paired` lists each saved serial, model, and pairing time (UTC), even when the phones are unplugged. It only reads the settings; it does not use ADB. Use `-dev` or `-data /absolute/path` before `paired` to select the same state directory used for the connection.
+
+To remove a saved pairing, stop the connection and run `./usb-relay-cli forget SERIAL`. If the phone's key changes, verify the phone before forgetting it. Add `-adb /absolute/path/to/adb` before the command to select an SDK installation directly. Add `-ipv6` before the command to reach IPv6-only sites and services when the computer has a public IPv6 connection. IPv6 stays off without it. The CLI uses the default DNS and private-network policy. See the [security model](https://github.com/enesoglu/android-usb-reverse-tethering/blob/main/docs/security.md#operational-limits) for which destinations are blocked.
 
 ## Build from source
 

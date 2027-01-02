@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/enesoglu/android-usb-reverse-tethering/internal/adb"
+	"github.com/enesoglu/android-usb-reverse-tethering/internal/manager"
 	"github.com/enesoglu/android-usb-reverse-tethering/internal/private"
 )
 
@@ -30,7 +31,7 @@ func TestHelpGroupsFlagsByAction(t *testing.T) {
 	}{
 		{"General:", []string{"-version"}},
 		{"Devices and connect:", []string{"-adb"}},
-		{"Connect and forget:", []string{"-data", "-dev"}},
+		{"Paired, connect, and forget:", []string{"-data", "-dev"}},
 		{"Connect only:", []string{"-apk", "-sha256", "-remember", "-ipv6"}},
 	}
 	for i, group := range groups {
@@ -69,14 +70,18 @@ func TestVersion(t *testing.T) {
 }
 
 func TestRunUsageErrors(t *testing.T) {
+	t.Chdir(t.TempDir())
 	tests := []struct {
 		name      string
 		args      []string
 		wantError string
 		wantUsage bool
 	}{
-		{"unknown action", []string{"unknown", "synthetic-serial"}, "choose devices, connect SERIAL, or forget SERIAL", true},
-		{"missing serial", []string{"connect"}, "choose devices, connect SERIAL, or forget SERIAL", true},
+		{"unknown action", []string{"unknown", "synthetic-serial"}, "choose devices, paired, connect SERIAL, or forget SERIAL", true},
+		{"paired takes no serial", []string{"paired", "synthetic-serial"}, "choose devices, paired, connect SERIAL, or forget SERIAL", true},
+		{"paired rejects relative state", []string{"-data", "st", "paired"}, "private data directory must be an absolute path", false},
+		{"forget rejects relative state", []string{"-data", "st", "forget", "synthetic-serial"}, "private data directory must be an absolute path", false},
+		{"missing serial", []string{"connect"}, "choose devices, paired, connect SERIAL, or forget SERIAL", true},
 		{"development requires an explicit companion", []string{"-dev", "connect", "synthetic-serial"}, "connect requires -apk and -sha256 for the signed companion", false},
 		{"empty override", []string{"-apk", "", "connect", "synthetic-serial"}, "connect requires -apk and -sha256 for the signed companion", false},
 		{"missing apk", []string{"-sha256", strings.Repeat("a", 64), "connect", "synthetic-serial"}, "connect requires -apk and -sha256 for the signed companion", false},
@@ -89,10 +94,89 @@ func TestRunUsageErrors(t *testing.T) {
 			if err == nil || err.Error() != tc.wantError {
 				t.Fatalf("run() error = %v, want %q", err, tc.wantError)
 			}
-			if tc.wantUsage && !strings.Contains(diagnostic.String(), "Usage: usb-relay-cli [options] devices | connect SERIAL | forget SERIAL") {
+			if tc.wantUsage && !strings.Contains(diagnostic.String(), "Usage: usb-relay-cli [options] devices | paired | connect SERIAL | forget SERIAL") {
 				t.Errorf("missing usage in diagnostic output: %q", diagnostic.String())
 			}
 		})
+	}
+}
+
+func TestPairedWithoutState(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "missing-state")
+	var output bytes.Buffer
+	if err := run(t.Context(), []string{"-data", dir, "-adb", filepath.Join(dir, "missing-adb"), "paired"}, &output, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := output.String(); got != "No saved pairings.\n" {
+		t.Fatalf("paired output = %q", got)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("paired created a state directory: %v", err)
+	}
+}
+
+func TestPairedListsMetadataWithoutChangingSettings(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	path := filepath.Join(dir, "settings"+private.Extension)
+	when := time.Date(2026, 7, 2, 15, 45, 0, 0, time.FixedZone("offset", 2*60*60))
+	cfg := manager.DefaultConfig()
+	cfg.Trusted = []manager.Trusted{
+		{Serial: "synthetic-one", Model: "Sample Tablet", Pin: "unprinted-marker-one", PairedAt: when},
+		{Serial: "synthetic-two", Model: "Sample\tPhone", Pin: "unprinted-marker-two", PairedAt: when.Add(time.Hour)},
+	}
+	if err := private.Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A connection can own the writer lock while a user consults the list.
+	lock, err := private.Lock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	var output bytes.Buffer
+	if err := run(t.Context(), []string{"-data", dir, "-adb", filepath.Join(dir, "missing-adb"), "paired"}, &output, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	want := "\"synthetic-one\"\t\"Sample Tablet\"\t2026-07-02T13:45:00Z\n" +
+		"\"synthetic-two\"\t\"Sample\\tPhone\"\t2026-07-02T14:45:00Z\n"
+	if got := output.String(); got != want {
+		t.Fatalf("paired output = %q, want %q", got, want)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("paired changed saved settings: %v", err)
+	}
+}
+
+func TestPairedDevelopmentState(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	base, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := manager.DefaultConfig()
+	cfg.Trusted = []manager.Trusted{{Serial: "synthetic-dev", Model: "Example", Pin: "unprinted-marker"}}
+	if err := private.Save(filepath.Join(base, "usb-relay-dev", "settings"+private.Extension), cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"paired"}, "No saved pairings.\n"},
+		{[]string{"-dev", "paired"}, "\"synthetic-dev\"\t\"Example\"\tunknown\n"},
+	} {
+		var output bytes.Buffer
+		if err := run(t.Context(), tc.args, &output, io.Discard); err != nil || output.String() != tc.want {
+			t.Fatalf("run(%v) = %q, %v; want %q", tc.args, output.String(), err, tc.want)
+		}
 	}
 }
 

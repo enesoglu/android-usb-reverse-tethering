@@ -38,7 +38,7 @@ func run(ctx context.Context, args []string, output, diagnostic io.Writer) error
 	flags := flag.NewFlagSet("usb-relay-cli", flag.ContinueOnError)
 	flags.SetOutput(diagnostic)
 	flags.Usage = func() {
-		fmt.Fprintln(diagnostic, "Usage: usb-relay-cli [options] devices | connect SERIAL | forget SERIAL")
+		fmt.Fprintln(diagnostic, "Usage: usb-relay-cli [options] devices | paired | connect SERIAL | forget SERIAL")
 		group := func(heading string, names ...string) {
 			fmt.Fprintln(diagnostic, "\n"+heading)
 			for _, name := range names {
@@ -51,7 +51,7 @@ func run(ctx context.Context, args []string, output, diagnostic io.Writer) error
 		}
 		group("General:", "version")
 		group("Devices and connect:", "adb")
-		group("Connect and forget:", "data", "dev")
+		group("Paired, connect, and forget:", "data", "dev")
 		group("Connect only:", "apk", "sha256", "remember", "ipv6")
 		fmt.Fprintln(diagnostic, "\nFrom an extracted release: ./usb-relay-cli connect SERIAL")
 	}
@@ -88,9 +88,11 @@ func run(ctx context.Context, args []string, output, diagnostic io.Writer) error
 		return nil
 	}
 	action, serial := flags.Arg(0), flags.Arg(1)
-	if flags.NArg() != 2 || (action != "connect" && action != "forget") || serial == "" {
+	listPaired := action == "paired" && flags.NArg() == 1
+	withSerial := (action == "connect" || action == "forget") && flags.NArg() == 2 && serial != ""
+	if !listPaired && !withSerial {
 		flags.Usage()
-		return errors.New("choose devices, connect SERIAL, or forget SERIAL")
+		return errors.New("choose devices, paired, connect SERIAL, or forget SERIAL")
 	}
 	if action == "connect" && (*apk == "" || *checksum == "") {
 		// Never silently substitute the public companion for an explicit override
@@ -128,16 +130,37 @@ func run(ctx context.Context, args []string, output, diagnostic io.Writer) error
 		}
 		*dataDir = filepath.Join(base, name)
 	}
-	lock, err := private.Lock(*dataDir)
-	if err != nil {
-		return err
+	if !filepath.IsAbs(*dataDir) {
+		return errors.New("private data directory must be an absolute path")
 	}
-	defer lock.Close()
+	if !listPaired {
+		lock, err := private.Lock(*dataDir)
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+	}
 
 	path := filepath.Join(*dataDir, "settings"+private.Extension)
 	config := manager.DefaultConfig()
 	if err := private.Load(path, &config); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("could not load saved pairings: %w", err)
+	}
+	if listPaired {
+		if len(config.Trusted) == 0 {
+			_, err := fmt.Fprintln(output, "No saved pairings.")
+			return err
+		}
+		for _, phone := range config.Trusted {
+			date := "unknown"
+			if !phone.PairedAt.IsZero() {
+				date = phone.PairedAt.UTC().Format(time.RFC3339)
+			}
+			if _, err := fmt.Fprintf(output, "%q\t%q\t%s\n", phone.Serial, phone.Model, date); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	save := func(value manager.Config) error { return private.Save(path, value) }
 	trusted := false
